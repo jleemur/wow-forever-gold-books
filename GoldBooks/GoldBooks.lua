@@ -123,12 +123,10 @@ function ns.TrimTransactions()
 	GoldBooksDB.transactions = kept
 	-- Deposits from before then go too, as their sales (and returned deposits) are gone.
 	local since = ns.GetDayStart(kept[1].time)
-	for _, days in pairs(GoldBooksDB.deposits) do
-		for day in pairs(days) do
-			if day < since then
-				days[day] = nil
-			end
-		end
+	for key, deposits in pairs(GoldBooksDB.deposits) do
+		GoldBooksDB.deposits[key] = tFilter(deposits, function(deposit)
+			return deposit.day >= since
+		end, true)
 	end
 	PruneCharacters()
 	EventRegistry:TriggerEvent("GoldBooks.DataChanged")
@@ -177,7 +175,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 13
+local DATA_VERSION = 14
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -292,6 +290,24 @@ local function MigrateSavedData()
 			if transaction.deposit then
 				transaction.price, transaction.deposit = ns.GetTradeAmount(transaction), nil
 			end
+		end
+	end
+
+	if version < 14 then
+		-- Deposits were totals per day. Now each stays until its sale returns it,
+		-- so take off the ones already returned.
+		for key, days in pairs(GoldBooksDB.deposits) do
+			local deposits = {}
+			for day, amount in pairs(days) do
+				deposits[#deposits + 1] = { day = day, amount = amount }
+			end
+			table.sort(deposits, function(a, b)
+				return a.day < b.day
+			end)
+			GoldBooksDB.deposits[key] = deposits
+		end
+		for _, transaction in ipairs(GoldBooksDB.transactions) do
+			ns.ReturnDeposit(transaction.character, nil, transaction.deposit)
 		end
 	end
 
