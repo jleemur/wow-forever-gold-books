@@ -20,6 +20,9 @@ local DASH_LENGTH, DASH_GAP = 6, 4
 local MAX_DOTS = 60 -- more points are drawn as lines only
 -- Keeps dots off the plot's edges.
 local INSET_X, INSET_Y = 16, 8
+-- Space around the plot: value labels sit left of it, dates below.
+local PLOT_TOP, PLOT_RIGHT, PLOT_BOTTOM = 6, 16, 22
+local LABEL_GAP = 6
 -- At most this many gaps between value labels, each a 1, 2 or 5 step (times a power of ten).
 local MAX_VALUE_GAPS = 5
 local VALUE_STEPS = { 1, 2, 5, 10 }
@@ -33,8 +36,8 @@ local GROUP_SECONDS = 60 -- price chart: same-price trades this close share a do
 local AUCTIONATOR_LINES = {
 	{ key = "off", label = "Off" },
 	{ key = "price", label = "Current Price", cut = 0 },
-	{ key = "faction", label = "5% Cut", cut = 0.05 },
-	{ key = "neutral", label = "15% Cut (Neutral)", cut = 0.15 },
+	{ key = "faction", label = "5% Cut (AH)", cut = 0.05 },
+	{ key = "neutral", label = "15% Cut (Neutral AH)", cut = 0.15 },
 }
 
 -- Round values from at or below low to at or above high, and the step between them.
@@ -83,8 +86,8 @@ function ns.CreateLineChart(parent, options)
 	local chart = CreateFrame("Frame", nil, parent)
 
 	local plot = CreateFrame("Frame", nil, chart)
-	plot:SetPoint("TOPLEFT", 110, -6) -- room for the value labels
-	plot:SetPoint("BOTTOMRIGHT", -16, 22) -- room for the dates
+	plot:SetPoint("TOPLEFT", 2 * LABEL_GAP, -PLOT_TOP) -- moved right of the value labels when drawn
+	plot:SetPoint("BOTTOMRIGHT", -PLOT_RIGHT, PLOT_BOTTOM)
 
 	local plotBackground = plot:CreateTexture(nil, "BACKGROUND")
 	plotBackground:SetAllPoints()
@@ -132,8 +135,8 @@ function ns.CreateLineChart(parent, options)
 			pool:ReleaseAll()
 		end
 
-		local width, height = plot:GetSize()
-		if #points == 0 or width == 0 or height == 0 then
+		local chartWidth, chartHeight = chart:GetSize()
+		if #points == 0 or chartWidth == 0 or chartHeight == 0 then
 			return -- nothing to draw, or not laid out yet
 		end
 
@@ -146,15 +149,36 @@ function ns.CreateLineChart(parent, options)
 			lowest, highest = math.min(lowest, reference.value), math.max(highest, reference.value)
 		end
 		local bottom, top, step = GetValueAxis(lowest, highest)
+		local height = chartHeight - PLOT_TOP - PLOT_BOTTOM
+		local function GetY(value)
+			return INSET_Y + (value - bottom) / (top - bottom) * (height - 2 * INSET_Y)
+		end
+
+		-- Round values up the side with faint lines across. The widest sets where the plot starts.
+		local labelWidth = 0
+		for value = bottom, top + step / 2, step do
+			local y = GetY(value)
+			local label = valueLabels:Acquire()
+			label:SetText(options.FormatValue(value))
+			label:SetPoint("RIGHT", plot, "BOTTOMLEFT", -LABEL_GAP, y)
+			label:Show()
+			labelWidth = math.max(labelWidth, label:GetUnboundedStringWidth())
+			local gridLine = gridLines:Acquire()
+			gridLine:SetHeight(1)
+			gridLine:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, y)
+			gridLine:SetPoint("RIGHT", plot, "BOTTOMRIGHT", 0, y)
+			gridLine:SetColorTexture(1, 1, 1, 0.08)
+			gridLine:Show()
+		end
+		local left = labelWidth + 2 * LABEL_GAP
+		plot:SetPoint("TOPLEFT", left, -PLOT_TOP)
+		local width = chartWidth - left - PLOT_RIGHT
 
 		local function GetX(time)
 			if lastTime == firstTime then
 				return width / 2
 			end
 			return INSET_X + (time - firstTime) / (lastTime - firstTime) * (width - 2 * INSET_X)
-		end
-		local function GetY(value)
-			return INSET_Y + (value - bottom) / (top - bottom) * (height - 2 * INSET_Y)
 		end
 
 		if reference then
@@ -169,20 +193,7 @@ function ns.CreateLineChart(parent, options)
 			end
 		end
 
-		-- Round values up the side with faint lines across, days below.
-		for value = bottom, top + step / 2, step do
-			local y = GetY(value)
-			local label = valueLabels:Acquire()
-			label:SetPoint("RIGHT", plot, "BOTTOMLEFT", -6, y)
-			label:SetText(options.FormatValue(value))
-			label:Show()
-			local gridLine = gridLines:Acquire()
-			gridLine:SetHeight(1)
-			gridLine:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, y)
-			gridLine:SetPoint("RIGHT", plot, "BOTTOMRIGHT", 0, y)
-			gridLine:SetColorTexture(1, 1, 1, 0.08)
-			gridLine:Show()
-		end
+		-- Days below.
 		local longSpan = lastTime - firstTime > LONG_SPAN
 		local labelTimes = GetTimeLabels(firstTime, lastTime)
 		if #labelTimes == 0 then
@@ -225,7 +236,7 @@ function ns.CreateLineChart(parent, options)
 		end
 	end
 
-	plot:SetScript("OnSizeChanged", function()
+	chart:SetScript("OnSizeChanged", function()
 		if chart:IsVisible() then
 			chart:SetPoints(shownPoints, shownReference)
 		end
@@ -336,7 +347,7 @@ function ns.CreatePriceChart(parent, onClose)
 	-- Picks the dashed line, labeled e.g. "Auctionator 19s, last scanned Today".
 	-- GoldBooksDB.ledger.auctionatorLine: a key from AUCTIONATOR_LINES.
 	chart.Auctionator = CreateFrame("DropdownButton", nil, chart, "WowStyle1DropdownTemplate")
-	chart.Auctionator:SetWidth(150)
+	chart.Auctionator:SetWidth(170)
 	chart.Auctionator:SetPoint("RIGHT", chart.Close, "LEFT", -4, 0)
 	chart.Auctionator.Label = chart.Auctionator:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	chart.Auctionator.Label:SetPoint("RIGHT", chart.Auctionator, "LEFT", -8, 0)
@@ -412,7 +423,10 @@ function ns.CreatePriceChart(parent, onClose)
 		if price then
 			local text = GRAY_FONT_COLOR:WrapTextInColorCode("Auctionator")
 			if value then
-				text = text .. " " .. ns.FormatMoney(value)
+				-- Gray when nothing is taken off: no loss to flag.
+				local cutText = line.cut > 0 and RED_FONT_COLOR:WrapTextInColorCode("(-" .. FormatPercentageRounded(line.cut) .. ")")
+					or GRAY_FONT_COLOR:WrapTextInColorCode("(" .. FormatPercentageRounded(0) .. ")")
+				text = text .. " " .. ns.FormatMoney(value) .. " " .. cutText
 				if age then
 					text = text .. ", last scanned " .. FormatScanDay(age)
 				end
