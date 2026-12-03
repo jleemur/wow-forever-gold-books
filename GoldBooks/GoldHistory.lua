@@ -15,7 +15,11 @@ end
 function ns.RecordMoney()
 	local key, money = ns.GetCurrentCharacterKey(), GetMoney()
 	GoldBooksDB.characters[key].money = money
-	GetOrCreateTableEntry(GoldBooksDB.history, key)[ns.GetDayStart(GetServerTime())] = money
+	local today = ns.GetDayStart(GetServerTime())
+	-- First seen: the gold it came with closed yesterday, so today's line starts there.
+	local days = GoldBooksDB.history[key] or { [ns.GetDayStart(today, -1)] = money }
+	GoldBooksDB.history[key] = days
+	days[today] = money
 	EventRegistry:TriggerEvent("GoldBooks.MoneyChanged")
 end
 
