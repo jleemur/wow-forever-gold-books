@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 300 300">
+  <defs>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8a3423"/><stop offset="1" stop-color="#4a170d"/>
+    </linearGradient>
+    <radialGradient id="gold" cx="0.38" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#fff3b0"/><stop offset="0.45" stop-color="#f2c230"/><stop offset="1" stop-color="#a06d08"/>
+    </radialGradient>
+    <linearGradient id="trim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#b8860b"/>
+    </linearGradient>
+  </defs>
+  <!-- ledger book, cropped to its own square: the page edges show on the right -->
+  <rect x="270" y="5" width="30" height="290" rx="5" fill="#efe3c2"/>
+  <g stroke="#cbbd96" stroke-width="2">
+    <line x1="286" y1="40" x2="298" y2="40"/><line x1="286" y1="84" x2="298" y2="84"/>
+    <line x1="286" y1="128" x2="298" y2="128"/><line x1="286" y1="172" x2="298" y2="172"/>
+    <line x1="286" y1="216" x2="298" y2="216"/><line x1="286" y1="260" x2="298" y2="260"/>
+  </g>
+  <rect x="0" y="0" width="286" height="300" rx="18" fill="url(#leather)"/>
+  <rect x="0" y="0" width="38" height="300" rx="14" fill="#3a1109"/>
+  <rect x="36" y="0" width="4" height="300" fill="#2a0c06" opacity="0.6"/>
+  <path d="M286 0 h-46 l46 46 z" fill="url(#trim)"/>
+  <path d="M286 300 h-46 l46 -46 z" fill="url(#trim)"/>
+  <!-- coin, centered on the cover right of the spine, with a rising line centered on it -->
+  <g transform="translate(163 150)">
+    <circle r="104" fill="#5c3d04" opacity="0.45" transform="translate(4 6)"/>
+    <circle r="104" fill="url(#gold)" stroke="#7a5208" stroke-width="6"/>
+    <circle r="84" fill="none" stroke="#fff6c8" stroke-width="3.5" opacity="0.55"/>
+    <polyline points="-44,26 -18,2 0,14 30,-16" fill="none" stroke="#5a3a02" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44,-30 L18,-27 L41,-4 Z" fill="#5a3a02" stroke="#5a3a02" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+</svg>
