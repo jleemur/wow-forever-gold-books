@@ -175,7 +175,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 15
+local DATA_VERSION = 16
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -321,6 +321,14 @@ local function MigrateSavedData()
 		end
 	end
 
+	if version < 16 then
+		-- The Auctionator line's checkbox became a dropdown.
+		if GoldBooksDB.ledger.hideAuctionator then
+			GoldBooksDB.ledger.auctionatorLine = "off"
+		end
+		GoldBooksDB.ledger.hideAuctionator = nil
+	end
+
 	GoldBooksDB.version = DATA_VERSION
 end
 
@@ -432,6 +440,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		GoldBooksDB.ledger.period = GoldBooksDB.ledger.period or "week"
 		GoldBooksDB.ledger.hiddenKinds = GoldBooksDB.ledger.hiddenKinds or {}
 		GoldBooksDB.ledger.trackerPeriod = GoldBooksDB.ledger.trackerPeriod or "month"
+		GoldBooksDB.ledger.auctionatorLine = GoldBooksDB.ledger.auctionatorLine or "faction"
 
 		GoldBooksDB.transactions = GoldBooksDB.transactions or {}
 		GoldBooksDB.itemLinks = GoldBooksDB.itemLinks or {}

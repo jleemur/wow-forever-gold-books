@@ -717,6 +717,7 @@ loginFrame:SetScript("OnEvent", function()
 	trackerGroupDropdown:SetupMenu(GenerateTrackerGroupMenu)
 	trackerCharacterDropdown:SetupMenu(GenerateTrackerCharacterMenu)
 	trackerPeriodDropdown:SetupMenu(GeneratePeriodMenu("trackerPeriod"))
+	chart:SetupAuctionatorMenu()
 
 	local icon = LibStub("LibDBIcon-1.0")
 	icon:Register(addonName, launcher, GoldBooksDB.minimap)
