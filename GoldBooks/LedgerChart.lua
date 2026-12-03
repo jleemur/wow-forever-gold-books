@@ -28,7 +28,8 @@ local MAX_TIME_LABELS = 6
 local DAY_STEPS = { 1, 2, 7, 14, 30, 61, 91, 182, 365 }
 local LONG_SPAN = 180 * SECONDS_PER_DAY -- longer spans are labeled by month and year
 local GROUP_SECONDS = 60 -- price chart: same-price trades this close share a dot
-local AUCTION_CUT = 0.05 -- faction auction houses keep 5% of a sale
+-- Auction houses keep part of a sale: faction ones 5% (the chart assumes these), neutral 15%.
+local FACTION_CUT, NEUTRAL_CUT = 0.05, 0.15
 
 -- Round values from at or below low to at or above high, and the step between them.
 -- The axis spans at least a fifth of high, so tiny changes don't fill the plot.
@@ -289,8 +290,8 @@ local function GetAuctionatorPrice(itemID)
 end
 
 -- What selling at this price brings in.
-local function AfterCut(copper)
-	return Round(copper * (1 - AUCTION_CUT))
+local function AfterCut(copper, cut)
+	return Round(copper * (1 - cut))
 end
 
 -- "Today" or e.g. "Dec 2".
@@ -348,9 +349,10 @@ function ns.CreatePriceChart(parent, onClose)
 	chart.Auctionator:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
 		GameTooltip_SetTitle(GameTooltip, "Auctionator")
-		GameTooltip_AddHighlightLine(GameTooltip, "Price: " .. ns.FormatMoney(chart.auctionatorPrice))
-		local afterCut = format("After the %d%% cut: %s", AUCTION_CUT * 100, ns.FormatMoney(AfterCut(chart.auctionatorPrice)))
-		GameTooltip_AddHighlightLine(GameTooltip, afterCut)
+		local price = chart.auctionatorPrice
+		GameTooltip_AddHighlightLine(GameTooltip, "Price: " .. ns.FormatMoney(price))
+		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut: %s", FACTION_CUT * 100, ns.FormatMoney(AfterCut(price, FACTION_CUT))))
+		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut (neutral): %s", NEUTRAL_CUT * 100, ns.FormatMoney(AfterCut(price, NEUTRAL_CUT))))
 		GameTooltip:Show()
 	end)
 	chart.Auctionator:SetScript("OnLeave", GameTooltip_Hide)
@@ -402,7 +404,7 @@ function ns.CreatePriceChart(parent, onClose)
 		end
 
 		local price, age = GetAuctionatorPrice(item.itemID)
-		local afterCut = price and AfterCut(price)
+		local afterCut = price and AfterCut(price, FACTION_CUT)
 		local shown = price and not GoldBooksDB.ledger.hideAuctionator
 		chart.auctionatorPrice = price
 		chart.Auctionator:SetShown(price ~= nil)
