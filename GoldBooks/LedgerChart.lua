@@ -352,7 +352,7 @@ function ns.CreatePriceChart(parent, onClose)
 		local price = chart.auctionatorPrice
 		GameTooltip_AddHighlightLine(GameTooltip, "Price: " .. ns.FormatMoney(price))
 		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut: %s", FACTION_CUT * 100, ns.FormatMoney(AfterCut(price, FACTION_CUT))))
-		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut (neutral): %s", NEUTRAL_CUT * 100, ns.FormatMoney(AfterCut(price, NEUTRAL_CUT))))
+		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut: %s", NEUTRAL_CUT * 100, ns.FormatMoney(AfterCut(price, NEUTRAL_CUT))))
 		GameTooltip:Show()
 	end)
 	chart.Auctionator:SetScript("OnLeave", GameTooltip_Hide)
