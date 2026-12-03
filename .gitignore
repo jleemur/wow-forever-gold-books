@@ -7,3 +7,6 @@ Desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# Release zips
+dist/
