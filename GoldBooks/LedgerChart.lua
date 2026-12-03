@@ -4,20 +4,24 @@ local addonName, ns = ...
 --
 -- ns.CreateLineChart(parent, options): points fill the plot, with round values up
 -- the side and days along the bottom; hovering shows the nearest point's tooltip.
+-- A line's points in the same stretch of time share one: stretches are MIN_STRETCH
+-- long, or longer when there are more than MAX_POINTS points in all, so no line has more.
 --   options.FormatValue(value), options.AddTooltipLines(tooltip, point)
+--   options.Merge(points): a new point for one line's points in a stretch, oldest
+--   first. It gets a dot unless all of them had marked = false.
 -- chart:SetPoints(points, reference) draws { time, value, series, color, marked } oldest first.
 -- marked = false hides a point's dot and tooltip.
 -- reference = { value, color } adds a dashed line across the plot at that value.
 --
 -- ns.CreatePriceChart(parent, onClose): one item's price of one per trade (sales
 -- after the auction house's cut), plus Auctionator's latest price as picked in its
--- dropdown. Trades of the same kind and price that follow within a minute (like
--- mail taken with Open All) share one dot.
+-- dropdown.
 -- chart:SetItem({ name, link, itemID, points = { time, each, kind, quantity } oldest first })
 
 local DOT_SIZE = 8
 local DASH_LENGTH, DASH_GAP = 6, 4
-local MAX_DOTS = 60 -- more points are drawn as lines only
+local MAX_POINTS = 60 -- the most a line shows
+local MIN_STRETCH = 60 -- seconds: points this close share one (like mail taken with Open All)
 -- Keeps dots off the plot's edges.
 local INSET_X, INSET_Y = 16, 8
 -- Space around the plot: value labels sit left of it, dates below.
@@ -30,7 +34,6 @@ local VALUE_STEPS = { 1, 2, 5, 10 }
 local MAX_TIME_LABELS = 6
 local DAY_STEPS = { 1, 2, 7, 14, 30, 61, 91, 182, 365 }
 local LONG_SPAN = 180 * SECONDS_PER_DAY -- longer spans are labeled by month and year
-local GROUP_SECONDS = 60 -- price chart: same-price trades this close share a dot
 -- How the Auctionator line is drawn: its price, or what selling at it brings in
 -- after a faction (5%) or neutral (15%) auction house's cut.
 local AUCTIONATOR_LINES = {
@@ -80,6 +83,36 @@ local function GetTimeLabels(firstTime, lastTime)
 		labelTime = ns.GetDayStart(firstTime, days)
 	end
 	return labelTimes
+end
+
+local function IsMarked(point)
+	return point.marked ~= false
+end
+
+-- Each line's points in each stretch merged into one (see the top of the file). A
+-- stretch ends at its last point, so the first point (the opening value) stays its own.
+local function GroupPoints(points, merge)
+	local firstTime = points[1].time
+	local stretch = MIN_STRETCH
+	if #points > MAX_POINTS then
+		stretch = math.max((points[#points].time - firstTime) / (MAX_POINTS - 2), MIN_STRETCH)
+	end
+	local groups, open = {}, {} -- open[series]: the group being filled
+	for _, point in ipairs(points) do
+		local index = math.ceil((point.time - firstTime) / stretch)
+		local group = open[point.series]
+		if not group or group.index ~= index then
+			group = { index = index, points = {} }
+			open[point.series] = group
+			groups[#groups + 1] = group
+		end
+		table.insert(group.points, point)
+	end
+	for position, group in ipairs(groups) do
+		groups[position] = merge(group.points)
+		groups[position].marked = ContainsIf(group.points, IsMarked)
+	end
+	return groups
 end
 
 function ns.CreateLineChart(parent, options)
@@ -140,9 +173,11 @@ function ns.CreateLineChart(parent, options)
 			return -- nothing to draw, or not laid out yet
 		end
 
-		local firstTime, lastTime = points[1].time, points[#points].time
+		points = GroupPoints(points, options.Merge)
+		local firstTime, lastTime = math.huge, -math.huge
 		local lowest, highest = math.huge, -math.huge
 		for _, point in ipairs(points) do
+			firstTime, lastTime = math.min(firstTime, point.time), math.max(lastTime, point.time)
 			lowest, highest = math.min(lowest, point.value), math.max(highest, point.value)
 		end
 		if reference then
@@ -206,7 +241,6 @@ function ns.CreateLineChart(parent, options)
 			label:Show()
 		end
 
-		local showDots = #points <= MAX_DOTS
 		local previous = {} -- each series' last point
 		for _, point in ipairs(points) do
 			local x, y = GetX(point.time), GetY(point.value)
@@ -226,7 +260,7 @@ function ns.CreateLineChart(parent, options)
 			end
 			previous[point.series] = { x = x, y = y }
 
-			if showDots and marked then
+			if marked then
 				local dot = dots:Acquire()
 				dot:SetSize(DOT_SIZE, DOT_SIZE)
 				dot:SetPoint("CENTER", plot, "BOTTOMLEFT", x, y)
@@ -372,14 +406,38 @@ function ns.CreatePriceChart(parent, onClose)
 		FormatValue = function(value)
 			return ns.FormatMoney(Round(value))
 		end,
-		-- e.g. "Sold Dec 2, 2026 at 14:05", "18c each x 10", "Total: 1s 80c"
+		-- e.g. "Sold Dec 2, 2026 at 14:05" (or "... at 14:05 - 18:30", or "Sold Nov 3 - Nov 8, 2026"),
+		-- "18c each x 10" (or "Average 18c each x 10"), "Total: 1s 80c"
 		AddTooltipLines = function(tooltip, point)
-			local title = ns.KIND_LABELS[point.series] .. " " .. ns.FormatDate(point.time) .. date(" at %H:%M", point.time)
-			GameTooltip_SetTitle(tooltip, title, point.color)
+			local when = ns.FormatDate(point.time) .. date(" at %H:%M", point.time)
+			if ns.GetDayStart(point.time) ~= ns.GetDayStart(point.lastTime) then
+				when = ns.FormatDay(point.time) .. " - " .. ns.FormatDate(point.lastTime)
+			elseif date("%H:%M", point.time) ~= date("%H:%M", point.lastTime) then
+				when = when .. date(" - %H:%M", point.lastTime)
+			end
+			GameTooltip_SetTitle(tooltip, ns.KIND_LABELS[point.series] .. " " .. when, point.color)
 			if point.quantity > 1 then
-				GameTooltip_AddHighlightLine(tooltip, ns.FormatMoney(Round(point.value)) .. " each x " .. BreakUpLargeNumbers(point.quantity))
+				local each = ns.FormatMoney(Round(point.value)) .. " each x " .. BreakUpLargeNumbers(point.quantity)
+				GameTooltip_AddHighlightLine(tooltip, point.mixed and "Average " .. each or each)
 			end
 			GameTooltip_AddHighlightLine(tooltip, "Total: " .. ns.FormatMoney(Round(point.total)))
+		end,
+		-- Their price of one averaged over everything traded.
+		Merge = function(points)
+			local first = points[1]
+			local merged = CreateFromMixins(first, {
+				lastTime = points[#points].time,
+				quantity = 0,
+				total = 0,
+				mixed = ContainsIf(points, function(point)
+					return Round(point.value) ~= Round(first.value)
+				end),
+			})
+			for _, point in ipairs(points) do
+				merged.quantity, merged.total = merged.quantity + point.quantity, merged.total + point.total
+			end
+			merged.value = merged.total / merged.quantity
+			return merged
 		end,
 	})
 	chart.Lines:SetPoint("TOPLEFT", 4, -36)
@@ -391,27 +449,16 @@ function ns.CreatePriceChart(parent, onClose)
 		chart.Item.Title:SetText(item.link or item.name)
 		chart.Item:SetWidth(26 + chart.Item.Title:GetStringWidth())
 
-		local points, groups = {}, {} -- groups[kind .. price]: the newest point at that price
+		local points = {}
 		for _, trade in ipairs(item.points) do
-			local key = trade.kind .. Round(trade.each)
-			local point = groups[key]
-			if point and trade.time - point.lastTime < GROUP_SECONDS then
-				point.quantity = point.quantity + trade.quantity
-				point.total = point.total + trade.each * trade.quantity
-				point.lastTime = trade.time
-			else
-				point = {
-					time = trade.time,
-					lastTime = trade.time,
-					value = trade.each,
-					series = trade.kind,
-					color = ns.KIND_COLORS[trade.kind],
-					quantity = trade.quantity,
-					total = trade.each * trade.quantity,
-				}
-				points[#points + 1] = point
-				groups[key] = point
-			end
+			points[#points + 1] = {
+				time = trade.time,
+				value = trade.each,
+				series = trade.kind,
+				color = ns.KIND_COLORS[trade.kind],
+				quantity = trade.quantity,
+				total = trade.each * trade.quantity,
+			}
 		end
 
 		local price, age = GetAuctionatorPrice(item.itemID)

@@ -487,6 +487,10 @@ local trackerChart = ns.CreateLineChart(chartBox, {
 		GameTooltip_AddBlankLineToTooltip(tooltip)
 		GameTooltip_AddHighlightLine(tooltip, ns.FormatMoney(point.value))
 	end,
+	-- The stretch's closing balance.
+	Merge = function(points)
+		return CreateFromMixins(points[#points])
+	end,
 })
 trackerChart:SetPoint("TOPLEFT", 4, -8)
 trackerChart:SetPoint("BOTTOMRIGHT", -4, 4)
