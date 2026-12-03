@@ -2,9 +2,10 @@ local addonName, ns = ...
 
 -- The ledger window (/gb or the minimap icon):
 --   Auctions  every purchase and sale, with search, filters and a price chart
---   Tracker   net worth per day, plus what the auction house made and cost
+--   Net Worth net worth per day, plus what the auction house made and cost
 
-local ICON = "Interface\\Icons\\INV_Misc_Coin_01"
+-- The logo's coin, cropped to fill round icons (portrait, minimap button).
+local ICON = "Interface\\AddOns\\GoldBooks\\Media\\Coin"
 local KIND_LABELS = ns.KIND_LABELS
 local KINDS = { "buy", "sell" }
 -- Whole days, counting today.
@@ -114,6 +115,66 @@ local function CreateView()
 	view:SetAllPoints(frame)
 	view:Hide()
 	return view
+end
+
+-- Filters ============================================================================
+-- The character and period every tab shows: GoldBooksDB.ledger.character (a key, or
+-- nil for all) and GoldBooksDB.ledger.period. Menus are set up at login (end of file).
+
+local ALL_CHARACTERS = "All Characters"
+
+local characterDropdown = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
+characterDropdown:SetWidth(180)
+characterDropdown:SetPoint("TOPLEFT", 76, -33)
+
+local periodDropdown = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
+periodDropdown:SetWidth(140)
+periodDropdown:SetPoint("LEFT", characterDropdown, "RIGHT", 12, 0)
+
+-- The current ruleset and faction's characters with gold or auctions, richest first.
+local function GetGroupCharacters()
+	local label = ns.GetCurrentGroupLabel()
+	local _, groups = ns.GetCharacterGroups(function(character, rows)
+		return (character.money ~= nil or rows > 0) and ns.GetGroupLabel(character) == label
+	end)
+	return groups[label] or {}
+end
+
+-- The chosen character among these, or nil for all.
+local function GetChosenCharacter(characters)
+	return FindValueInTableIf(characters, function(character)
+		return character.key == GoldBooksDB.ledger.character
+	end)
+end
+
+local function GenerateCharacterMenu(_, rootDescription)
+	local characters = GetGroupCharacters()
+	local chosen = GetChosenCharacter(characters)
+	local function IsSelected(key)
+		return (chosen and chosen.key or false) == key
+	end
+	local function SetSelected(key)
+		GoldBooksDB.ledger.character = key or nil
+		Refresh()
+	end
+	rootDescription:CreateTitle(ns.GetCurrentGroupLabel())
+	rootDescription:CreateRadio(ALL_CHARACTERS, IsSelected, SetSelected, false)
+	for _, character in ipairs(characters) do
+		rootDescription:CreateRadio(ns.FormatCharacterName(character), IsSelected, SetSelected, character.key)
+	end
+end
+
+local function GeneratePeriodMenu(_, rootDescription)
+	local function IsSelected(key)
+		return GoldBooksDB.ledger.period == key
+	end
+	local function SetSelected(key)
+		GoldBooksDB.ledger.period = key
+		Refresh()
+	end
+	for _, period in ipairs(PERIODS) do
+		rootDescription:CreateRadio(period.label, IsSelected, SetSelected, period.key)
+	end
 end
 
 -- Auctions ===========================================================================
@@ -229,90 +290,11 @@ end
 
 search = CreateFrame("EditBox", nil, auctionsView, "SearchBoxTemplate")
 search:SetSize(200, 20)
-search:SetPoint("TOPLEFT", 76, -33)
+search:SetPoint("LEFT", periodDropdown, "RIGHT", 16, 0)
 search.Instructions:SetText("Search items")
 search:HookScript("OnTextChanged", function()
 	Refresh()
 end)
-
--- Menus are set up at login (end of file), once saved data has loaded.
-
--- GoldBooksDB.ledger.auctionsCharacter: a character key, or nil for all.
-local auctionsCharacterDropdown = CreateFrame("DropdownButton", nil, auctionsView, "WowStyle1DropdownTemplate")
-auctionsCharacterDropdown:SetWidth(180)
-auctionsCharacterDropdown:SetPoint("LEFT", search, "RIGHT", 12, 0)
-
-local ALL_CHARACTERS = "All Characters"
-
--- Adds "All Characters" and returns a function adding one radio per character.
--- Saves a character key (nil for all) in GoldBooksDB.ledger[field].
-local function CreateCharacterRadios(rootDescription, field, chosenKey)
-	local function IsSelected(key)
-		return (chosenKey or false) == key
-	end
-	local function SetSelected(key)
-		GoldBooksDB.ledger[field] = key or nil
-		Refresh()
-	end
-	rootDescription:CreateRadio(ALL_CHARACTERS, IsSelected, SetSelected, false)
-	return function(character)
-		rootDescription:CreateRadio(ns.FormatCharacterName(character), IsSelected, SetSelected, character.key)
-	end
-end
-
--- A radio per period, saved in GoldBooksDB.ledger[field].
-local function GeneratePeriodMenu(field)
-	return function(_, rootDescription)
-		local function IsSelected(key)
-			return GoldBooksDB.ledger[field] == key
-		end
-		local function SetSelected(key)
-			GoldBooksDB.ledger[field] = key
-			Refresh()
-		end
-		for _, period in ipairs(PERIODS) do
-			rootDescription:CreateRadio(period.label, IsSelected, SetSelected, period.key)
-		end
-	end
-end
-
--- Characters with auctions, tracked gold first, then by name.
-local function GetAuctionsCharacters()
-	return ns.GetCharacterGroups(function(_, rows)
-		return rows > 0
-	end, function(a, b)
-		if (a.money == nil) ~= (b.money == nil) then
-			return a.money ~= nil
-		end
-		return a.name < b.name
-	end)
-end
-
--- The chosen key, or nil for all (or if it has no auctions left).
-local function GetAuctionsCharacterKey()
-	local key = GoldBooksDB.ledger.auctionsCharacter
-	if GoldBooksDB.characters[key] and ContainsIf(GoldBooksDB.transactions, function(transaction)
-		return transaction.character == key
-	end) then
-		return key
-	end
-end
-
-local function GenerateAuctionsCharacterMenu(_, rootDescription)
-	local AddCharacter = CreateCharacterRadios(rootDescription, "auctionsCharacter", GetAuctionsCharacterKey())
-	local labels, groups = GetAuctionsCharacters()
-	for _, label in ipairs(labels) do
-		rootDescription:CreateDivider()
-		rootDescription:CreateTitle(label)
-		for _, character in ipairs(groups[label]) do
-			AddCharacter(character)
-		end
-	end
-end
-
-local periodDropdown = CreateFrame("DropdownButton", nil, auctionsView, "WowStyle1DropdownTemplate")
-periodDropdown:SetWidth(140)
-periodDropdown:SetPoint("LEFT", auctionsCharacterDropdown, "RIGHT", 12, 0)
 
 local filterDropdown = CreateFrame("DropdownButton", nil, auctionsView, "WowStyle1FilterDropdownTemplate")
 filterDropdown:SetPoint("TOPRIGHT", -16, -33)
@@ -340,7 +322,8 @@ filterDropdown:SetDefaultCallback(function()
 end)
 
 -- Stats ----------------------------------------------------------------------------
--- Totals for the rows shown; while searching, also quantity and average price.
+-- Totals for the rows shown. While searching, hovering Bought or Sold shows the
+-- quantity and average price.
 
 local stats = CreateFrame("Frame", nil, auctionsView)
 stats:SetPoint("BOTTOMLEFT", 12, 4)
@@ -353,55 +336,89 @@ local function AddStat(justify)
 	return text
 end
 
+local function AddTooltipAmount(label, text)
+	GameTooltip_AddColoredDoubleLine(GameTooltip, label, text, NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR, false)
+end
+
+local function ShowAverage(stat)
+	if not stat.showAverage then
+		return
+	end
+	GameTooltip:SetOwner(stat, "ANCHOR_TOP")
+	GameTooltip_SetTitle(GameTooltip, KIND_LABELS[stat.kind], ns.KIND_COLORS[stat.kind])
+	AddTooltipAmount("Quantity", BreakUpLargeNumbers(stat.quantity))
+	AddTooltipAmount("Average", ns.FormatMoney(Round(stat.total / stat.quantity)) .. " each")
+	GameTooltip:Show()
+end
+
+-- Bought or Sold: a total with its quantity and average price on hover.
+local function AddTradeStat(kind, anchor)
+	local stat = CreateFrame("Frame", nil, stats)
+	stat:SetPoint("LEFT", anchor, "RIGHT", 24, 0)
+	stat:SetHeight(20)
+	stat.kind = kind
+	stat.Text = stat:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	stat.Text:SetPoint("LEFT")
+	stat:SetMouseMotionEnabled(true)
+	stat:SetScript("OnEnter", ShowAverage)
+	stat:SetScript("OnLeave", GameTooltip_Hide)
+	return stat
+end
+
 stats.Count = AddStat("LEFT")
 stats.Count:SetPoint("LEFT")
-stats.Bought = AddStat("LEFT")
-stats.Bought:SetPoint("LEFT", stats.Count, "RIGHT", 24, 0)
-stats.Sold = AddStat("LEFT")
-stats.Sold:SetPoint("LEFT", stats.Bought, "RIGHT", 24, 0)
+stats.Bought = AddTradeStat("buy", stats.Count)
+stats.Sold = AddTradeStat("sell", stats.Bought)
 stats.Net = AddStat("RIGHT")
 stats.Net:SetPoint("RIGHT")
 
-local function FormatTotal(label, total, quantity, isSearching)
-	local text = NORMAL_FONT_COLOR:WrapTextInColorCode(label) .. " " .. FormatChange(total)
-	if isSearching and quantity > 0 then
-		local each = ns.FormatMoney(Round(math.abs(total) / quantity))
-		text = text .. "  (" .. AbbreviateNumbers(quantity) .. ", " .. each .. " each)"
+local function SetTradeStat(stat, total, quantity, isSearching)
+	local change = stat.kind == "buy" and -total or total
+	stat.Text:SetText(NORMAL_FONT_COLOR:WrapTextInColorCode(KIND_LABELS[stat.kind]) .. " " .. FormatChange(change))
+	stat:SetWidth(stat.Text:GetUnboundedStringWidth())
+	stat.total, stat.quantity = total, quantity
+	stat.showAverage = isSearching and quantity > 0
+	if GameTooltip:GetOwner() == stat then -- hovered while the totals changed
+		GameTooltip:Hide()
+		ShowAverage(stat)
 	end
-	return text
 end
 
 local function UpdateStats(entries, isSearching, countText)
 	local bought, boughtQuantity, sold, soldQuantity = SumTrades(entries)
 	stats.Count:SetText(countText)
-	stats.Bought:SetText(FormatTotal("Bought", -bought, boughtQuantity, isSearching))
-	stats.Sold:SetText(FormatTotal("Sold", sold, soldQuantity, isSearching))
+	SetTradeStat(stats.Bought, bought, boughtQuantity, isSearching)
+	SetTradeStat(stats.Sold, sold, soldQuantity, isSearching)
 	stats.Net:SetText(NORMAL_FONT_COLOR:WrapTextInColorCode("Net") .. " " .. FormatChange(sold - bought))
 end
 
--- Rows passing every filter, newest first. A clicked item matches exactly, typed
--- text matches any part of a name.
-local function GetShownTransactions(searchText, key)
+-- Rows of the wanted character keys passing every filter, newest first. A clicked
+-- item matches exactly, typed text matches any part of a name.
+local function GetShownTransactions(searchText, wanted, since)
 	local exact = searchText == selectedItem
 	local hiddenKinds = GoldBooksDB.ledger.hiddenKinds
-	return GetTrades(GetPeriodStart(GoldBooksDB.ledger.period), function(transaction)
+	return GetTrades(since, function(transaction)
 		local name = GetSearchName(transaction)
 		return not hiddenKinds[transaction.kind]
-			and (not key or transaction.character == key)
+			and wanted[transaction.character]
 			and (searchText == "" or (exact and name == searchText)
 				or (not exact and name:find(searchText, 1, true)))
 	end)
 end
 
-local function RefreshAuctions()
+local function RefreshAuctions(characters, since)
 	local searchText = strtrim(search:GetText()):lower()
 	if searchText ~= selectedItem then
 		selectedItem = nil -- the search changed
 	end
-	local key = GetAuctionsCharacterKey()
-	auctionsCharacterDropdown:OverrideText(key and ns.FormatCharacterName(GoldBooksDB.characters[key]) or ALL_CHARACTERS)
-	local entries = GetShownTransactions(searchText, key)
-	local emptyMessage = #GoldBooksDB.transactions == 0 and "Nothing bought or sold yet."
+	local wanted = CopyTransformedValuesAsKeys(characters, function(character)
+		return character.key
+	end)
+	local entries = GetShownTransactions(searchText, wanted, since)
+	local traded = ContainsIf(characters, function(character)
+		return character.rows > 0
+	end)
+	local emptyMessage = not traded and "Nothing bought or sold yet."
 		or "No auctions match the search and filters."
 	ledgerTable:SetEntries(entries, emptyMessage)
 	UpdateChart(entries)
@@ -410,7 +427,7 @@ local function RefreshAuctions()
 	filterDropdown:ValidateResetState()
 end
 
--- Tracker ============================================================================
+-- Net Worth ==========================================================================
 
 local trackerView = CreateView()
 
@@ -463,21 +480,12 @@ local chartBox = CreateFrame("Frame", nil, trackerView, "InsetFrameTemplate")
 chartBox:SetPoint("TOPLEFT", frame.Inset, BOX_GAP, -BOX_GAP)
 chartBox:SetPoint("BOTTOMRIGHT", summary, "BOTTOMLEFT", -BOX_GAP, 0)
 
-local function AddTooltipAmount(tooltip, label, text)
-	GameTooltip_AddColoredDoubleLine(tooltip, label, text, NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR, false)
-end
-
 local trackerChart = ns.CreateLineChart(chartBox, {
 	FormatValue = ns.FormatMoney,
 	AddTooltipLines = function(tooltip, point)
 		GameTooltip_SetTitle(tooltip, ns.FormatDate(point.time))
-		AddTooltipAmount(tooltip, "Gold", ns.FormatMoney(point.value))
-		if point.change then
-			AddTooltipAmount(tooltip, "Change", FormatChange(point.change))
-		end
-		if point.auctions then
-			AddTooltipAmount(tooltip, "Auction House", FormatChange(point.auctions))
-		end
+		GameTooltip_AddBlankLineToTooltip(tooltip)
+		GameTooltip_AddHighlightLine(tooltip, ns.FormatMoney(point.value))
 	end,
 })
 trackerChart:SetPoint("TOPLEFT", 4, -8)
@@ -487,83 +495,12 @@ chartBox.Empty = chartBox:CreateFontString(nil, "ARTWORK", "GameFontDisable")
 chartBox.Empty:SetPoint("CENTER")
 chartBox.Empty:SetText("No gold recorded in this period.")
 
--- Controls -------------------------------------------------------------------------
-
--- GoldBooksDB.ledger.goldSelection: a "<Ruleset> <Faction>", default the current one.
-local trackerGroupDropdown = CreateFrame("DropdownButton", nil, trackerView, "WowStyle1DropdownTemplate")
-trackerGroupDropdown:SetWidth(160)
-trackerGroupDropdown:SetPoint("TOPLEFT", 76, -33)
-
--- GoldBooksDB.ledger.trackerCharacter: a character key, or nil for all.
-local trackerCharacterDropdown = CreateFrame("DropdownButton", nil, trackerView, "WowStyle1DropdownTemplate")
-trackerCharacterDropdown:SetWidth(180)
-trackerCharacterDropdown:SetPoint("LEFT", trackerGroupDropdown, "RIGHT", 12, 0)
-
--- GoldBooksDB.ledger.trackerPeriod.
-local trackerPeriodDropdown = CreateFrame("DropdownButton", nil, trackerView, "WowStyle1DropdownTemplate")
-trackerPeriodDropdown:SetWidth(130)
-trackerPeriodDropdown:SetPoint("LEFT", trackerCharacterDropdown, "RIGHT", 12, 0)
-
-local function GetTrackerGroups()
-	return ns.GetCharacterGroups(function(character)
-		return character.money ~= nil
-	end)
-end
-
--- The selected group label and its characters.
-local function GetTrackerGroup()
-	local labels, groups = GetTrackerGroups()
-	local selection = GoldBooksDB.ledger.goldSelection
-	if groups[selection] then
-		return selection, groups[selection]
-	end
-	local label = ns.GetGroupLabel(ns.GetCurrentCharacter())
-	if groups[label] then
-		return label, groups[label]
-	end
-	return labels[1], groups[labels[1]] or {}
-end
-
-local function GenerateTrackerGroupMenu(_, rootDescription)
-	local selected = GetTrackerGroup()
-	local function IsSelected(label)
-		return label == selected
-	end
-	local function SetSelected(label)
-		GoldBooksDB.ledger.goldSelection = label
-		Refresh()
-	end
-	for _, label in ipairs((GetTrackerGroups())) do
-		rootDescription:CreateRadio(label, IsSelected, SetSelected, label)
-	end
-end
-
--- The chosen character among these, or nil for all.
-local function GetTrackerCharacter(characters)
-	return FindValueInTableIf(characters, function(character)
-		return character.key == GoldBooksDB.ledger.trackerCharacter
-	end)
-end
-
-local function GenerateTrackerCharacterMenu(_, rootDescription)
-	local characters = select(2, GetTrackerGroup())
-	local chosen = GetTrackerCharacter(characters)
-	local AddCharacter = CreateCharacterRadios(rootDescription, "trackerCharacter", chosen and chosen.key)
-	for _, character in ipairs(characters) do
-		AddCharacter(character)
-	end
-end
-
 -- Refresh --------------------------------------------------------------------------
 
-local function RefreshTracker()
-	local label, characters = GetTrackerGroup()
-	trackerGroupDropdown:OverrideText(label or "")
-	local chosen = GetTrackerCharacter(characters)
-	trackerCharacterDropdown:OverrideText(chosen and ns.FormatCharacterName(chosen) or ALL_CHARACTERS)
+local function RefreshTracker(characters, since)
 	local keys, gold = {}, 0
 	for _, character in ipairs(characters) do
-		if not chosen or character == chosen then
+		if character.money then -- not deleted
 			keys[#keys + 1] = character.key
 			gold = gold + character.money
 		end
@@ -571,32 +508,15 @@ local function RefreshTracker()
 
 	-- Trades whose gold reached the bags in the period: a sale can be collected up
 	-- to ns.MAIL_DAYS after it sold.
-	local since = GetPeriodStart(GoldBooksDB.ledger.trackerPeriod)
 	local wanted = CopyValuesAsKeys(keys)
 	local trades = GetTrades(since - ns.MAIL_DAYS * SECONDS_PER_DAY, function(transaction)
 		return wanted[transaction.character] and ns.GetTradeBagTime(transaction) >= since
 	end)
-	-- Gold made and spent per day, with deposits lost on the day they were paid.
-	local auctionsByDay, day, nextDay = {}, nil, nil
-	for _, transaction in ipairs(trades) do
-		local bagTime = ns.GetTradeBagTime(transaction)
-		if not day or bagTime < day or bagTime >= nextDay then
-			day = ns.GetDayStart(bagTime)
-			nextDay = ns.GetDayStart(day, 1)
-		end
-		auctionsByDay[day] = (auctionsByDay[day] or 0) + GetChange(transaction)
-	end
-	local lostByDay, lost = ns.GetDepositsLost(keys, since)
-	for lostDay, amount in pairs(lostByDay) do
-		auctionsByDay[lostDay] = (auctionsByDay[lostDay] or 0) - amount
-	end
 
 	local points = ns.GetGoldHistory(keys, since)
 	for index, point in ipairs(points) do
 		point.series, point.color = "gold", NORMAL_FONT_COLOR
-		point.change = index > 1 and point.value - points[index - 1].value or nil
-		point.marked = point.change ~= 0 -- no dot on days without a change
-		point.auctions = auctionsByDay[point.time]
+		point.marked = index == 1 or point.value ~= points[index - 1].value -- no dot on days without a change
 	end
 	trackerChart:SetPoints(points)
 	chartBox.Empty:SetShown(#points == 0)
@@ -606,16 +526,17 @@ local function RefreshTracker()
 	local bought, _, sold = SumTrades(trades)
 	summary.Bought.Amount:SetText(FormatChange(-bought))
 	summary.Sold.Amount:SetText(FormatChange(sold))
+	local lost = ns.GetDepositsLost(keys, since)
 	summary.Deposits.Amount:SetText(FormatChange(-lost))
 	summary.Net.Amount:SetText(FormatChange(sold - bought - lost))
 end
 
 -- Tabs ===============================================================================
 
--- The Tracker's saved key is "gold" for older saved data.
+-- The Net Worth tab's saved key is "gold" for older saved data.
 local VIEWS = {
 	{ key = "auctions", label = "Auctions", view = auctionsView, Refresh = RefreshAuctions },
-	{ key = "gold", label = "Tracker", view = trackerView, Refresh = RefreshTracker },
+	{ key = "gold", label = "Net Worth", view = trackerView, Refresh = RefreshTracker },
 }
 
 local function GetSelectedView()
@@ -652,20 +573,23 @@ PanelTemplates_SetNumTabs(frame, #VIEWS) -- anchors the other tabs
 
 -- Refresh ============================================================================
 
+-- Each tab's Refresh(characters, since) shows the filters' characters from `since` on.
 function Refresh()
 	if frame:IsShown() then
-		GetSelectedView().Refresh()
+		local characters = GetGroupCharacters()
+		local chosen = GetChosenCharacter(characters)
+		characterDropdown:OverrideText(chosen and ns.FormatCharacterName(chosen) or ALL_CHARACTERS)
+		GetSelectedView().Refresh(chosen and { chosen } or characters, GetPeriodStart(GoldBooksDB.ledger.period))
 	end
 end
 
 frame:SetScript("OnShow", function()
 	ShowSelectedView()
-	periodDropdown:GenerateMenu() -- show the saved periods
-	trackerPeriodDropdown:GenerateMenu()
+	periodDropdown:GenerateMenu() -- show the saved period
 	Refresh()
 end)
 
--- Redraw once per frame. Gold changes only matter to the Tracker.
+-- Redraw once per frame. Gold changes only matter to the Net Worth tab.
 local refreshQueued = false
 local function QueueRefresh()
 	if not refreshQueued then
@@ -711,12 +635,9 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
 local loginFrame = CreateFrame("Frame")
 loginFrame:RegisterEvent("PLAYER_LOGIN")
 loginFrame:SetScript("OnEvent", function()
-	auctionsCharacterDropdown:SetupMenu(GenerateAuctionsCharacterMenu)
-	periodDropdown:SetupMenu(GeneratePeriodMenu("period"))
+	characterDropdown:SetupMenu(GenerateCharacterMenu)
+	periodDropdown:SetupMenu(GeneratePeriodMenu)
 	filterDropdown:SetupMenu(GenerateFilterMenu)
-	trackerGroupDropdown:SetupMenu(GenerateTrackerGroupMenu)
-	trackerCharacterDropdown:SetupMenu(GenerateTrackerCharacterMenu)
-	trackerPeriodDropdown:SetupMenu(GeneratePeriodMenu("trackerPeriod"))
 	chart:SetupAuctionatorMenu()
 
 	local icon = LibStub("LibDBIcon-1.0")

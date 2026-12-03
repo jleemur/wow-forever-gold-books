@@ -4,7 +4,7 @@ local addonName, ns = ...
 -- total. Off unless GoldBooksDB.bagTooltip is set.
 
 local function AddGoldLines(tooltip)
-	local label = ns.GetGroupLabel(ns.GetCurrentCharacter())
+	local label = ns.GetCurrentGroupLabel()
 	local _, groups = ns.GetCharacterGroups(function(character)
 		return character.money ~= nil and ns.GetGroupLabel(character) == label
 	end)

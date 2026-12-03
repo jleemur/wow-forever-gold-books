@@ -11,7 +11,7 @@ EventRegistry:RegisterCallback("GoldBooks.DataChanged", function()
 end, linesByItem)
 
 local function BuildLines(itemID)
-	local groupLabel = ns.GetGroupLabel(ns.GetCurrentCharacter())
+	local groupLabel = ns.GetCurrentGroupLabel()
 	local lines, byKey = {}, {}
 	local transactions = GoldBooksDB.transactions
 	for index = #transactions, 1, -1 do

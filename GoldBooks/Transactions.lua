@@ -33,7 +33,7 @@ function ns.GetTradeEach(transaction)
 	return ns.GetTradeAmount(transaction) / transaction.quantity
 end
 
--- When the gold reached (or left) the bags: what the Tracker counts by.
+-- When the gold reached (or left) the bags: what the Net Worth tab counts by.
 -- Purchases pay on the spot.
 function ns.GetTradeBagTime(transaction)
 	return transaction.collected or transaction.time
@@ -146,18 +146,17 @@ function ns.ReturnDeposit(key, itemName, amount)
 	end
 end
 
--- These characters' deposits lost (or still out) on listings since `since`: per day start, and in total.
+-- These characters' deposits lost (or still out) on listings since `since`, in total.
 function ns.GetDepositsLost(keys, since)
-	local byDay, total = {}, 0
+	local total = 0
 	for _, key in ipairs(keys) do
 		for _, deposit in ipairs(GoldBooksDB.deposits[key] or {}) do
 			if deposit.day >= since then
-				byDay[deposit.day] = (byDay[deposit.day] or 0) + deposit.amount
 				total = total + deposit.amount
 			end
 		end
 	end
-	return byDay, total
+	return total
 end
 
 -- From a listing, else from the game's item cache.
@@ -252,7 +251,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 				pendingListing.day = day
 				table.insert(deposits, pendingListing)
 			end
-			EventRegistry:TriggerEvent("GoldBooks.MoneyChanged") -- only the Tracker shows deposits
+			EventRegistry:TriggerEvent("GoldBooks.MoneyChanged") -- only the Net Worth tab shows deposits
 		end
 		pendingListing = nil
 	elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then

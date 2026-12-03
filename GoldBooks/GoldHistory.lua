@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- Each character's gold at the end of each day, for the Tracker.
+-- Each character's gold at the end of each day, for the Net Worth tab.
 -- GoldBooksDB.history[character key][day start] = copper (today: so far)
 
 -- Local midnight starting timestamp's day, or the day `days` after it.

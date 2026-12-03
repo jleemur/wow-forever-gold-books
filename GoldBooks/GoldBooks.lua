@@ -57,6 +57,11 @@ function ns.GetGroupLabel(character)
 	return (character.ruleset or UNKNOWN) .. " " .. (FACTION_LABELS[character.faction] or character.faction or UNKNOWN)
 end
 
+-- The ruleset and faction being played. Available from PLAYER_LOGIN on.
+function ns.GetCurrentGroupLabel()
+	return ns.GetGroupLabel(ns.GetCurrentCharacter())
+end
+
 -- Richest first, deleted last, then by name.
 local function CompareCharacters(a, b)
 	if (a.money or -1) ~= (b.money or -1) then
@@ -75,8 +80,8 @@ function ns.CountTransactionsByCharacter()
 end
 
 -- The characters include(character, rows) keeps, grouped by "<Ruleset> <Faction>"
--- (labels sorted). Each is a copy with key and rows added, sorted by compare.
-function ns.GetCharacterGroups(include, compare)
+-- (labels sorted). Each is a copy with key and rows added, richest first.
+function ns.GetCharacterGroups(include)
 	local counts = ns.CountTransactionsByCharacter()
 	local labels, groups = {}, {}
 	for key, character in pairs(GoldBooksDB.characters) do
@@ -92,7 +97,7 @@ function ns.GetCharacterGroups(include, compare)
 	end
 	table.sort(labels)
 	for _, label in ipairs(labels) do
-		table.sort(groups[label], compare or CompareCharacters)
+		table.sort(groups[label], CompareCharacters)
 	end
 	return labels, groups
 end
@@ -175,7 +180,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 16
+local DATA_VERSION = 17
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -329,6 +334,15 @@ local function MigrateSavedData()
 		GoldBooksDB.ledger.hideAuctionator = nil
 	end
 
+	if version < 17 then
+		-- Net Worth always shows the current ruleset and faction, so no group is picked.
+		-- Both tabs now share one character and period, kept from the Auctions tab.
+		local ledger = GoldBooksDB.ledger
+		ledger.goldSelection = nil
+		ledger.character = ledger.auctionsCharacter
+		ledger.auctionsCharacter, ledger.trackerCharacter, ledger.trackerPeriod = nil, nil, nil
+	end
+
 	GoldBooksDB.version = DATA_VERSION
 end
 
@@ -439,7 +453,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		GoldBooksDB.ledger.view = GoldBooksDB.ledger.view or "auctions"
 		GoldBooksDB.ledger.period = GoldBooksDB.ledger.period or "week"
 		GoldBooksDB.ledger.hiddenKinds = GoldBooksDB.ledger.hiddenKinds or {}
-		GoldBooksDB.ledger.trackerPeriod = GoldBooksDB.ledger.trackerPeriod or "month"
 		GoldBooksDB.ledger.auctionatorLine = GoldBooksDB.ledger.auctionatorLine or "faction"
 
 		GoldBooksDB.transactions = GoldBooksDB.transactions or {}
