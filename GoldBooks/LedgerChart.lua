@@ -288,6 +288,11 @@ local function GetAuctionatorPrice(itemID)
 	end
 end
 
+-- What selling at this price brings in.
+local function AfterCut(copper)
+	return Round(copper * (1 - AUCTION_CUT))
+end
+
 -- "Today" or e.g. "Dec 2".
 local function FormatScanDay(age)
 	if age == 0 then
@@ -326,8 +331,9 @@ function ns.CreatePriceChart(parent, onClose)
 	chart.Close:SetPoint("TOPRIGHT", -2, -2)
 	chart.Close:SetScript("OnClick", onClose)
 
-	-- Shows or hides the dashed line, e.g. "Auctionator 20s (19s after the cut), last scanned Today".
-	-- GoldBooksDB.ledger.hideAuctionator: true while unchecked.
+	-- Shows or hides the dashed line, e.g. "Auctionator 19s, last scanned Today" (after
+	-- the cut; hover for Auctionator's own price). GoldBooksDB.ledger.hideAuctionator:
+	-- true while unchecked.
 	chart.Auctionator = CreateFrame("CheckButton", nil, chart, "UICheckButtonTemplate")
 	chart.Auctionator:SetSize(24, 24)
 	chart.Auctionator.Text:SetFontObject("GameFontHighlightSmall")
@@ -339,6 +345,15 @@ function ns.CreatePriceChart(parent, onClose)
 		GoldBooksDB.ledger.hideAuctionator = not self:GetChecked() or nil
 		chart:SetItem(chart.item)
 	end)
+	chart.Auctionator:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+		GameTooltip_SetTitle(GameTooltip, "Auctionator")
+		GameTooltip_AddHighlightLine(GameTooltip, "Price: " .. ns.FormatMoney(chart.auctionatorPrice))
+		local afterCut = format("After the %d%% cut: %s", AUCTION_CUT * 100, ns.FormatMoney(AfterCut(chart.auctionatorPrice)))
+		GameTooltip_AddHighlightLine(GameTooltip, afterCut)
+		GameTooltip:Show()
+	end)
+	chart.Auctionator:SetScript("OnLeave", GameTooltip_Hide)
 
 	chart.Lines = ns.CreateLineChart(chart, {
 		FormatValue = function(value)
@@ -387,12 +402,12 @@ function ns.CreatePriceChart(parent, onClose)
 		end
 
 		local price, age = GetAuctionatorPrice(item.itemID)
-		local afterCut = price and Round(price * (1 - AUCTION_CUT))
+		local afterCut = price and AfterCut(price)
 		local shown = price and not GoldBooksDB.ledger.hideAuctionator
+		chart.auctionatorPrice = price
 		chart.Auctionator:SetShown(price ~= nil)
 		if price then
-			local text = GRAY_FONT_COLOR:WrapTextInColorCode("Auctionator") .. " " .. ns.FormatMoney(price)
-				.. " (" .. ns.FormatMoney(afterCut) .. " after the cut)"
+			local text = GRAY_FONT_COLOR:WrapTextInColorCode("Auctionator") .. " " .. ns.FormatMoney(afterCut)
 			if age then
 				text = text .. ", last scanned " .. FormatScanDay(age)
 			end
