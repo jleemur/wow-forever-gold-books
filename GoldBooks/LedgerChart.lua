@@ -10,9 +10,9 @@ local addonName, ns = ...
 -- reference = { value, color } adds a dashed line across the plot at that value.
 --
 -- ns.CreatePriceChart(parent, onClose): one item's price of one per trade (sales
--- after the auction house's cut), plus Auctionator's latest price after the cut.
--- Trades of the same kind and price that follow within a minute (like mail taken
--- with Open All) share one dot.
+-- after the auction house's cut), plus Auctionator's latest price as picked in its
+-- dropdown. Trades of the same kind and price that follow within a minute (like
+-- mail taken with Open All) share one dot.
 -- chart:SetItem({ name, link, itemID, points = { time, each, kind, quantity } oldest first })
 
 local DOT_SIZE = 8
@@ -28,8 +28,14 @@ local MAX_TIME_LABELS = 6
 local DAY_STEPS = { 1, 2, 7, 14, 30, 61, 91, 182, 365 }
 local LONG_SPAN = 180 * SECONDS_PER_DAY -- longer spans are labeled by month and year
 local GROUP_SECONDS = 60 -- price chart: same-price trades this close share a dot
--- Auction houses keep part of a sale: faction ones 5% (the chart assumes these), neutral 15%.
-local FACTION_CUT, NEUTRAL_CUT = 0.05, 0.15
+-- How the Auctionator line is drawn: its price, or what selling at it brings in
+-- after a faction (5%) or neutral (15%) auction house's cut.
+local AUCTIONATOR_LINES = {
+	{ key = "off", label = "Off" },
+	{ key = "price", label = "Current Price", cut = 0 },
+	{ key = "faction", label = "5% Cut", cut = 0.05 },
+	{ key = "neutral", label = "15% Cut (Neutral)", cut = 0.15 },
+}
 
 -- Round values from at or below low to at or above high, and the step between them.
 -- The axis spans at least a fifth of high, so tiny changes don't fill the plot.
@@ -289,11 +295,6 @@ local function GetAuctionatorPrice(itemID)
 	end
 end
 
--- What selling at this price brings in.
-local function AfterCut(copper, cut)
-	return Round(copper * (1 - cut))
-end
-
 -- "Today" or e.g. "Dec 2".
 local function FormatScanDay(age)
 	if age == 0 then
@@ -332,30 +333,29 @@ function ns.CreatePriceChart(parent, onClose)
 	chart.Close:SetPoint("TOPRIGHT", -2, -2)
 	chart.Close:SetScript("OnClick", onClose)
 
-	-- Shows or hides the dashed line, e.g. "Auctionator 19s, last scanned Today" (after
-	-- the cut; hover for Auctionator's own price). GoldBooksDB.ledger.hideAuctionator:
-	-- true while unchecked.
-	chart.Auctionator = CreateFrame("CheckButton", nil, chart, "UICheckButtonTemplate")
-	chart.Auctionator:SetSize(24, 24)
-	chart.Auctionator.Text:SetFontObject("GameFontHighlightSmall")
-	chart.Auctionator.Text:ClearAllPoints()
-	chart.Auctionator.Text:SetPoint("RIGHT", chart.Close, "LEFT", -4, 0)
-	chart.Auctionator:SetPoint("RIGHT", chart.Auctionator.Text, "LEFT", 0, 0)
-	chart.Auctionator:SetScript("OnClick", function(self)
-		PlaySound(self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
-		GoldBooksDB.ledger.hideAuctionator = not self:GetChecked() or nil
-		chart:SetItem(chart.item)
-	end)
-	chart.Auctionator:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-		GameTooltip_SetTitle(GameTooltip, "Auctionator")
-		local price = chart.auctionatorPrice
-		GameTooltip_AddHighlightLine(GameTooltip, "Price: " .. ns.FormatMoney(price))
-		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut: %s", FACTION_CUT * 100, ns.FormatMoney(AfterCut(price, FACTION_CUT))))
-		GameTooltip_AddHighlightLine(GameTooltip, format("%d%% cut: %s", NEUTRAL_CUT * 100, ns.FormatMoney(AfterCut(price, NEUTRAL_CUT))))
-		GameTooltip:Show()
-	end)
-	chart.Auctionator:SetScript("OnLeave", GameTooltip_Hide)
+	-- Picks the dashed line, labeled e.g. "Auctionator 19s, last scanned Today".
+	-- GoldBooksDB.ledger.auctionatorLine: a key from AUCTIONATOR_LINES.
+	chart.Auctionator = CreateFrame("DropdownButton", nil, chart, "WowStyle1DropdownTemplate")
+	chart.Auctionator:SetWidth(150)
+	chart.Auctionator:SetPoint("RIGHT", chart.Close, "LEFT", -4, 0)
+	chart.Auctionator.Label = chart.Auctionator:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	chart.Auctionator.Label:SetPoint("RIGHT", chart.Auctionator, "LEFT", -8, 0)
+
+	-- The menu reads saved data, so Ledger.lua sets it up at login.
+	function chart:SetupAuctionatorMenu()
+		chart.Auctionator:SetupMenu(function(_, rootDescription)
+			local function IsSelected(key)
+				return GoldBooksDB.ledger.auctionatorLine == key
+			end
+			local function SetSelected(key)
+				GoldBooksDB.ledger.auctionatorLine = key
+				chart:SetItem(chart.item)
+			end
+			for _, line in ipairs(AUCTIONATOR_LINES) do
+				rootDescription:CreateRadio(line.label, IsSelected, SetSelected, line.key)
+			end
+		end)
+	end
 
 	chart.Lines = ns.CreateLineChart(chart, {
 		FormatValue = function(value)
@@ -404,20 +404,22 @@ function ns.CreatePriceChart(parent, onClose)
 		end
 
 		local price, age = GetAuctionatorPrice(item.itemID)
-		local afterCut = price and AfterCut(price, FACTION_CUT)
-		local shown = price and not GoldBooksDB.ledger.hideAuctionator
-		chart.auctionatorPrice = price
+		local line = FindValueInTableIf(AUCTIONATOR_LINES, function(candidate)
+			return candidate.key == GoldBooksDB.ledger.auctionatorLine
+		end)
+		local value = price and line and line.cut and Round(price * (1 - line.cut))
 		chart.Auctionator:SetShown(price ~= nil)
 		if price then
-			local text = GRAY_FONT_COLOR:WrapTextInColorCode("Auctionator") .. " " .. ns.FormatMoney(afterCut)
-			if age then
-				text = text .. ", last scanned " .. FormatScanDay(age)
+			local text = GRAY_FONT_COLOR:WrapTextInColorCode("Auctionator")
+			if value then
+				text = text .. " " .. ns.FormatMoney(value)
+				if age then
+					text = text .. ", last scanned " .. FormatScanDay(age)
+				end
 			end
-			chart.Auctionator.Text:SetText(text)
-			chart.Auctionator:SetChecked(shown)
-			chart.Auctionator:SetHitRectInsets(0, -chart.Auctionator.Text:GetStringWidth(), 0, 0)
+			chart.Auctionator.Label:SetText(text)
 		end
-		chart.Lines:SetPoints(points, shown and { value = afterCut, color = GRAY_FONT_COLOR } or nil)
+		chart.Lines:SetPoints(points, value and { value = value, color = GRAY_FONT_COLOR } or nil)
 	end
 
 	return chart
