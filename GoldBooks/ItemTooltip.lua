@@ -49,7 +49,7 @@ local function AddTradeLines(tooltip, data)
 			end
 			shown = shown + 1
 			local color = ns.KIND_COLORS[line.kind]
-			local left = date("%b %d", line.time) .. "  " .. ns.KIND_LABELS[line.kind] .. " " .. BreakUpLargeNumbers(line.quantity)
+			local left = ns.FormatDay(line.time) .. "  " .. ns.KIND_LABELS[line.kind] .. " " .. BreakUpLargeNumbers(line.quantity)
 			local right = ns.FormatMoney(line.each) .. (line.quantity > 1 and " each" or "")
 			GameTooltip_AddColoredDoubleLine(tooltip, left, right, color, color, false)
 		end

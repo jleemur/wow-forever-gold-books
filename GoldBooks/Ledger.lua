@@ -144,7 +144,7 @@ local ledgerTable = ns.CreateLedgerTable(listPanel, {
 	descending = true,
 	columns = {
 		{ key = "date", label = "Date", width = 70,
-			text = function(t) return date("%b %d", t.time) end,
+			text = function(t) return ns.FormatDay(t.time) end,
 			value = function(t) return t.time end },
 		{ key = "character", label = "Character", width = 140, alphabetical = true,
 			text = function(t)
@@ -220,7 +220,7 @@ local function UpdateChart(entries)
 		local transaction = entries[index]
 		item.link = GetLink(transaction) or item.link -- the newest link wins
 		item.itemID = item.itemID or transaction.itemID
-		item.points[#item.points + 1] = { time = transaction.time, each = GetEach(transaction), kind = transaction.kind }
+		item.points[#item.points + 1] = { time = transaction.time, each = GetEach(transaction), kind = transaction.kind, quantity = transaction.quantity }
 	end
 	chart:SetItem(item)
 end
