@@ -457,14 +457,11 @@ summary.Sold = AddSummaryLine("Sold", 152)
 summary.Deposits = AddSummaryLine("Deposits", 172)
 summary.Net = AddSummaryLine("Net", 192)
 
+summary.Deposits.tooltipTitle = "Deposits"
+summary.Deposits.tooltipText = "Deposits paid to list auctions, minus the ones you got back when they sold. "
+	.. "The rest was lost to auctions that expired or were cancelled."
 summary.Deposits:EnableMouseMotion(true)
-summary.Deposits:SetScript("OnEnter", function(line)
-	GameTooltip:SetOwner(line, "ANCHOR_LEFT")
-	GameTooltip_SetTitle(GameTooltip, "Deposits")
-	GameTooltip_AddNormalLine(GameTooltip, "Deposits paid to list auctions, minus the ones you got back when they sold. "
-		.. "The rest was lost to auctions that expired or were cancelled.")
-	GameTooltip:Show()
-end)
+summary.Deposits:SetScript("OnEnter", ns.ShowTooltip)
 summary.Deposits:SetScript("OnLeave", GameTooltip_Hide)
 
 -- Chart ----------------------------------------------------------------------------
@@ -584,26 +581,22 @@ local function RefreshTracker()
 	local trades = GetTrades(since, function(transaction)
 		return wanted[transaction.character]
 	end)
-	-- Trades come newest first; work out each day's start once. Deposits count
-	-- when paid and when a sale returns them.
-	local auctionsByDay, deposits, day, nextDay = {}, 0, nil, nil
+	-- Gold in and out per day, deposits included. Trades are newest first.
+	local auctionsByDay, returned, day, nextDay = {}, 0, nil, nil
 	for _, transaction in ipairs(trades) do
 		if not day or transaction.time < day or transaction.time >= nextDay then
 			day = ns.GetDayStart(transaction.time)
 			nextDay = ns.GetDayStart(day, 1)
 		end
-		local returned = transaction.deposit or 0
-		deposits = deposits + returned
-		auctionsByDay[day] = (auctionsByDay[day] or 0) + GetChange(transaction) + returned
+		local price = transaction.price
+		auctionsByDay[day] = (auctionsByDay[day] or 0) + (transaction.kind == "sell" and price or -price)
+		returned = returned + (transaction.deposit or 0)
 	end
-	for _, key in ipairs(keys) do
-		for paidDay, paid in pairs(GoldBooksDB.deposits[key] or {}) do
-			if paidDay >= since then
-				deposits = deposits - paid
-				auctionsByDay[paidDay] = (auctionsByDay[paidDay] or 0) - paid
-			end
-		end
+	local paidByDay, paid = ns.GetDepositsPaid(keys, since)
+	for paidDay, amount in pairs(paidByDay) do
+		auctionsByDay[paidDay] = (auctionsByDay[paidDay] or 0) - amount
 	end
+	local deposits = returned - paid
 
 	local points = ns.GetGoldHistory(keys, since)
 	for index, point in ipairs(points) do

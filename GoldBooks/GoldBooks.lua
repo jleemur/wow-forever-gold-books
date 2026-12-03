@@ -8,7 +8,7 @@ local addonName, ns = ...
 --   itemTooltipBought, itemTooltipSold   recent trades on item tooltips (0 = off)
 --   transactions, itemLinks, deposits: Transactions.lua. history: GoldHistory.lua.
 -- Events: "GoldBooks.DataChanged" (characters or auctions changed) and
--- "GoldBooks.MoneyChanged" (gold recorded).
+-- "GoldBooks.MoneyChanged" (gold or deposits recorded).
 
 -- How each kind of trade is labeled and colored.
 ns.KIND_LABELS = { buy = "Bought", sell = "Sold" }
@@ -290,7 +290,7 @@ local function MigrateSavedData()
 		-- sales, so only deposits paid from now on count as coming back.
 		for _, transaction in ipairs(GoldBooksDB.transactions) do
 			if transaction.deposit then
-				transaction.price, transaction.deposit = transaction.price - transaction.deposit, nil
+				transaction.price, transaction.deposit = ns.GetTradeAmount(transaction), nil
 			end
 		end
 	end
@@ -299,6 +299,14 @@ local function MigrateSavedData()
 end
 
 -- Shared UI -----------------------------------------------------------------
+
+-- OnEnter for a frame with tooltipTitle and tooltipText.
+function ns.ShowTooltip(frame)
+	GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+	GameTooltip_SetTitle(GameTooltip, frame.tooltipTitle)
+	GameTooltip_AddNormalLine(GameTooltip, frame.tooltipText)
+	GameTooltip:Show()
+end
 
 -- Gold the way Blizzard shows it, always with copper.
 function ns.FormatMoney(copper)

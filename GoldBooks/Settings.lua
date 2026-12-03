@@ -109,19 +109,12 @@ local function BuildCharacterEntries()
 	return entries
 end
 
-local function ShowDeleteTooltip(button)
-	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
-	GameTooltip_SetTitle(GameTooltip, button.tooltipTitle)
-	GameTooltip_AddNormalLine(GameTooltip, button.tooltipText)
-	GameTooltip:Show()
-end
-
 -- Blizzard's red X button, with a tooltip.
 local function CreateDeleteButton(row)
 	local button = CreateFrame("Button", nil, row, "UIResetButtonTemplate")
 	button:SetSize(20, 20)
 	button:SetMotionScriptsWhileDisabled(true) -- tooltip says why it's disabled
-	button:SetScript("OnEnter", ShowDeleteTooltip)
+	button:SetScript("OnEnter", ns.ShowTooltip)
 	button:SetScript("OnLeave", GameTooltip_Hide)
 	return button
 end
