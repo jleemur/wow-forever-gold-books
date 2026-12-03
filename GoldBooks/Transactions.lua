@@ -3,7 +3,9 @@ local addonName, ns = ...
 -- Records what each character buys and sells on the auction house.
 --
 -- GoldBooksDB.transactions, oldest first:
---   time       when it happened (sales: when the gold was taken from the mail)
+--   time       when it happened (sales: when the sale mail arrived; older sales:
+--              when its gold was taken)
+--   collected  sales only: when its gold was taken from the mail
 --   character  key into GoldBooksDB.characters
 --   kind       "buy" or "sell"
 --   itemID     nil for a sale of an unknown item
@@ -31,11 +33,24 @@ function ns.GetTradeEach(transaction)
 	return ns.GetTradeAmount(transaction) / transaction.quantity
 end
 
+-- When the gold reached (or left) the bags: what the Tracker counts by.
+-- Purchases pay on the spot.
+function ns.GetTradeBagTime(transaction)
+	return transaction.collected or transaction.time
+end
+
+ns.MAIL_DAYS = 30 -- auction house mail lasts this long, so a sale is collected by then
+
 local function Record(transaction)
-	transaction.time = GetServerTime()
+	transaction.time = transaction.time or GetServerTime()
 	transaction.character = ns.GetCurrentCharacterKey()
+	-- In time order: a sale can be older than rows recorded since it arrived.
 	local transactions = GoldBooksDB.transactions
-	transactions[#transactions + 1] = transaction
+	local index = #transactions + 1
+	while index > 1 and transactions[index - 1].time > transaction.time do
+		index = index - 1
+	end
+	table.insert(transactions, index, transaction)
 	EventRegistry:TriggerEvent("GoldBooks.DataChanged")
 end
 
@@ -175,7 +190,10 @@ local function OnTakeMailMoney(index)
 	local sale
 	if invoiceType == "seller" then
 		local itemLink, itemID = FindItemByName(itemName)
+		local daysLeft, now = select(7, GetInboxHeaderInfo(index)), GetServerTime()
 		sale = {
+			time = now - Round(math.max(ns.MAIL_DAYS - daysLeft, 0) * SECONDS_PER_DAY),
+			collected = now,
 			kind = "sell",
 			itemID = itemID,
 			item = itemLink or itemName,
