@@ -6,9 +6,9 @@ local addonName, ns = ...
 --   maxTransactions    auctions to keep, or false for all
 --   bagTooltip         all characters' gold on bag hover (nil = off)
 --   itemTooltipBought, itemTooltipSold   recent trades on item tooltips (0 = off)
---   transactions, itemLinks: Transactions.lua. history: GoldHistory.lua.
+--   transactions, itemLinks, deposits: Transactions.lua. history: GoldHistory.lua.
 -- Events: "GoldBooks.DataChanged" (characters or auctions changed) and
--- "GoldBooks.MoneyChanged" (gold recorded).
+-- "GoldBooks.MoneyChanged" (gold or deposits recorded).
 
 -- How each kind of trade is labeled and colored.
 ns.KIND_LABELS = { buy = "Bought", sell = "Sold" }
@@ -97,13 +97,14 @@ function ns.GetCharacterGroups(include, compare)
 	return labels, groups
 end
 
--- Forget characters with no gold or auctions left, and their history.
+-- Forget characters with no gold or auctions left, and their history and deposits.
 local function PruneCharacters()
 	local counts = ns.CountTransactionsByCharacter()
 	for key, character in pairs(GoldBooksDB.characters) do
 		if not character.money and not counts[key] then
 			GoldBooksDB.characters[key] = nil
 			GoldBooksDB.history[key] = nil
+			GoldBooksDB.deposits[key] = nil
 		end
 	end
 end
@@ -120,6 +121,15 @@ function ns.TrimTransactions()
 		kept[#kept + 1] = transactions[index]
 	end
 	GoldBooksDB.transactions = kept
+	-- Deposits from before then go too, as their sales (and returned deposits) are gone.
+	local since = ns.GetDayStart(kept[1].time)
+	for _, days in pairs(GoldBooksDB.deposits) do
+		for day in pairs(days) do
+			if day < since then
+				days[day] = nil
+			end
+		end
+	end
 	PruneCharacters()
 	EventRegistry:TriggerEvent("GoldBooks.DataChanged")
 end
@@ -131,11 +141,12 @@ function ns.DeleteGold(key)
 	EventRegistry:TriggerEvent("GoldBooks.DataChanged")
 end
 
--- Delete everything a character bought and sold.
+-- Delete everything a character bought and sold, and its deposits.
 function ns.DeleteAuctions(key)
 	GoldBooksDB.transactions = tFilter(GoldBooksDB.transactions, function(transaction)
 		return transaction.character ~= key
 	end, true)
+	GoldBooksDB.deposits[key] = nil
 	PruneCharacters()
 	EventRegistry:TriggerEvent("GoldBooks.DataChanged")
 end
@@ -166,7 +177,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 12
+local DATA_VERSION = 13
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -274,10 +285,28 @@ local function MigrateSavedData()
 		end
 	end
 
+	if version < 13 then
+		-- Up to 1.0.0 deposits weren't recorded when paid. Take them out of older
+		-- sales, so only deposits paid from now on count as coming back.
+		for _, transaction in ipairs(GoldBooksDB.transactions) do
+			if transaction.deposit then
+				transaction.price, transaction.deposit = ns.GetTradeAmount(transaction), nil
+			end
+		end
+	end
+
 	GoldBooksDB.version = DATA_VERSION
 end
 
 -- Shared UI -----------------------------------------------------------------
+
+-- OnEnter for a frame with tooltipTitle and tooltipText.
+function ns.ShowTooltip(frame)
+	GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
+	GameTooltip_SetTitle(GameTooltip, frame.tooltipTitle)
+	GameTooltip_AddNormalLine(GameTooltip, frame.tooltipText)
+	GameTooltip:Show()
+end
 
 -- Gold the way Blizzard shows it, always with copper.
 function ns.FormatMoney(copper)
@@ -376,6 +405,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		GoldBooksDB.transactions = GoldBooksDB.transactions or {}
 		GoldBooksDB.itemLinks = GoldBooksDB.itemLinks or {}
 		GoldBooksDB.history = GoldBooksDB.history or {}
+		GoldBooksDB.deposits = GoldBooksDB.deposits or {}
 		MigrateSavedData()
 	elseif event == "PLAYER_LOGIN" then
 		RecordCurrentCharacter()

@@ -9,10 +9,11 @@ local addonName, ns = ...
 --   itemID     nil for a sale of an unknown item
 --   item       item link, or just the name
 --   quantity
---   price      copper paid, or received (after the cut, with the deposit back)
---   deposit    sales only
+--   price      copper paid, or received (after the cut, plus any deposit)
+--   deposit    sales only: the deposit returned (nil for untracked older sales)
 --   cut        old sales only, unused
 -- GoldBooksDB.itemLinks[item name] = link, for items you've listed
+-- GoldBooksDB.deposits[character key][day start] = copper paid in deposits
 
 -- Gold made or spent. A returned deposit isn't earnings, so it's left out.
 function ns.GetTradeAmount(transaction)
@@ -75,6 +76,9 @@ end)
 
 -- Listings ------------------------------------------------------------------------
 -- Sale mail only names the item, so remember the link of everything listed.
+-- Deposits are worked out like Blizzard's sell frame.
+
+local pendingDeposit
 
 local function OnPost(item)
 	local itemName, itemLink = C_Item.GetItemName(item), C_Item.GetItemLink(item)
@@ -83,8 +87,28 @@ local function OnPost(item)
 	end
 end
 
-hooksecurefunc(C_AuctionHouse, "PostItem", OnPost)
-hooksecurefunc(C_AuctionHouse, "PostCommodity", OnPost)
+hooksecurefunc(C_AuctionHouse, "PostItem", function(item, duration, quantity)
+	OnPost(item)
+	pendingDeposit = C_AuctionHouse.CalculateItemDeposit(item, duration, quantity)
+end)
+hooksecurefunc(C_AuctionHouse, "PostCommodity", function(item, duration, quantity)
+	OnPost(item)
+	pendingDeposit = C_AuctionHouse.CalculateCommodityDeposit(C_Item.GetItemID(item), duration, quantity)
+end)
+
+-- These characters' deposits paid since `since`: per day start, and in total.
+function ns.GetDepositsPaid(keys, since)
+	local byDay, total = {}, 0
+	for _, key in ipairs(keys) do
+		for day, paid in pairs(GoldBooksDB.deposits[key] or {}) do
+			if day >= since then
+				byDay[day] = (byDay[day] or 0) + paid
+				total = total + paid
+			end
+		end
+	end
+	return byDay, total
+end
 
 -- From a listing, else from the game's item cache.
 local function FindItemByName(itemName)
@@ -138,6 +162,7 @@ eventFrame:RegisterEvent("MAIL_SUCCESS")
 eventFrame:RegisterEvent("MAIL_FAILED")
 eventFrame:RegisterEvent("MAIL_CLOSED")
 eventFrame:RegisterEvent("MAIL_INBOX_UPDATE")
+eventFrame:RegisterEvent("AUCTION_HOUSE_AUCTION_CREATED")
 eventFrame:RegisterEvent("AUCTION_HOUSE_PURCHASE_COMPLETED")
 eventFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 eventFrame:RegisterEvent("COMMODITY_PRICE_UPDATED")
@@ -157,6 +182,15 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		takenMail = nil
 	elseif event == "MAIL_FAILED" or event == "MAIL_CLOSED" then
 		pendingMail, takenMail = nil, nil
+	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
+		-- Posting several of an item makes several auctions; the deposit covers all.
+		if pendingDeposit and pendingDeposit > 0 then
+			local days = GetOrCreateTableEntry(GoldBooksDB.deposits, ns.GetCurrentCharacterKey())
+			local day = ns.GetDayStart(GetServerTime())
+			days[day] = (days[day] or 0) + pendingDeposit
+			EventRegistry:TriggerEvent("GoldBooks.MoneyChanged") -- only the Tracker shows deposits
+		end
+		pendingDeposit = nil
 	elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
 		local auctionID = ...
 		local purchase = pendingAuctions[auctionID]
@@ -166,7 +200,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		wipe(pendingAuctions)
-		pendingCommodity, commodityTotalPrice = nil, nil
+		pendingCommodity, commodityTotalPrice, pendingDeposit = nil, nil, nil
 	elseif event == "COMMODITY_PRICE_UPDATED" then
 		local _, totalPrice = ...
 		commodityTotalPrice = totalPrice
