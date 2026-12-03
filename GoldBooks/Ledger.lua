@@ -569,17 +569,19 @@ local function RefreshTracker()
 		end
 	end
 
+	-- Trades whose gold reached the bags in the period: a sale can be collected up
+	-- to ns.MAIL_DAYS after it sold.
 	local since = GetPeriodStart(GoldBooksDB.ledger.trackerPeriod)
 	local wanted = CopyValuesAsKeys(keys)
-	local trades = GetTrades(since, function(transaction)
-		return wanted[transaction.character]
+	local trades = GetTrades(since - ns.MAIL_DAYS * SECONDS_PER_DAY, function(transaction)
+		return wanted[transaction.character] and ns.GetTradeBagTime(transaction) >= since
 	end)
 	-- Gold made and spent per day, with deposits lost on the day they were paid.
-	-- Trades are newest first.
 	local auctionsByDay, day, nextDay = {}, nil, nil
 	for _, transaction in ipairs(trades) do
-		if not day or transaction.time < day or transaction.time >= nextDay then
-			day = ns.GetDayStart(transaction.time)
+		local bagTime = ns.GetTradeBagTime(transaction)
+		if not day or bagTime < day or bagTime >= nextDay then
+			day = ns.GetDayStart(bagTime)
 			nextDay = ns.GetDayStart(day, 1)
 		end
 		auctionsByDay[day] = (auctionsByDay[day] or 0) + GetChange(transaction)

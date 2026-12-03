@@ -175,7 +175,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 14
+local DATA_VERSION = 15
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -308,6 +308,16 @@ local function MigrateSavedData()
 		end
 		for _, transaction in ipairs(GoldBooksDB.transactions) do
 			ns.ReturnDeposit(transaction.character, nil, transaction.deposit)
+		end
+	end
+
+	if version < 15 then
+		-- Sales are now dated when they sold, with the gold's arrival kept apart.
+		-- Older sales were dated when their gold was taken, so that's when it arrived.
+		for _, transaction in ipairs(GoldBooksDB.transactions) do
+			if transaction.kind == "sell" then
+				transaction.collected = transaction.time
+			end
 		end
 	end
 
