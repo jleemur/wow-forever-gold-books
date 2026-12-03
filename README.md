@@ -2,17 +2,21 @@
 
 # Gold Books
 
-A small WoW Forever addon that keeps track of your gold across all your characters, plus what you make and spend on the auction house.
+A lightweight WoW Forever addon that keeps track of your real Auction House sales and purchases.
+
+`/gb` to open the ledger.
+
+`/gb settings` to open the settings.
 
 ## What it does
 
-- **Net Worth.** Charts your net worth day by day for the ruleset and faction you're playing on, or for one character. It also shows how much the auction house made or cost you over the same stretch.
-- **Auctions.** Every auction house purchase and sale, by any of your characters on the ruleset and faction you're playing on. You can search, filter by character or date, and click an item to see its price over time.
-- **Item tooltips.** Hover an item to see what you last paid for it or sold it for.
-- **Bag gold** (optional). Hover the gold in your bags to see every character's gold and the total.
+- **Auction History:** List every Auction House purchase or sale. Click on an item to deep dive into its price fluctuations over time. Install Auctionator to show the current market price in your graph.
+- **Net Worth:** See your total gold in bags, over time.
+- **Item tooltips:** Hover over an item to see what you last paid, or sold it for.
+- **Ruleset gold:** Hover over the gold in your bags to see your total ruleset gold.
 
-## Using it
+![The Auctions tab: every purchase and sale across your characters](media/screenshots/auctions.webp)
 
-Type `/gb` or click the minimap icon to open the ledger. Right-click the icon, or type `/gb settings`, for options.
+![An item's price chart, with Auctionator's current price as a dashed line](media/screenshots/price-chart.webp)
 
-Nothing needs setting up. It starts tracking as soon as you log in to a character.
+![The Net Worth tab](media/screenshots/net-worth.webp)
