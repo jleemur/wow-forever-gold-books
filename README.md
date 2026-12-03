@@ -15,8 +15,12 @@ A lightweight WoW Forever addon that keeps track of your real Auction House sale
 - **Item tooltips:** Hover over an item to see what you last paid, or sold it for.
 - **Ruleset gold:** Hover over the gold in your bags to see your total ruleset gold.
 
+## Media
+
 ![The Auctions tab: every purchase and sale across your characters](media/screenshots/auctions.webp)
 
+
 ![An item's price chart, with Auctionator's current price as a dashed line](media/screenshots/price-chart.webp)
+
 
 ![The Net Worth tab](media/screenshots/net-worth.webp)
