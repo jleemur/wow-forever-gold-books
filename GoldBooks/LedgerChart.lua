@@ -9,9 +9,10 @@ local addonName, ns = ...
 -- marked = false hides a point's dot and tooltip.
 -- reference = { value, color } adds a dashed line across the plot at that value.
 --
--- ns.CreatePriceChart(parent, onClose): one item's price of one per trade, plus
--- Auctionator's latest price when it has one. Trades of the same kind and price
--- that follow within a minute (like mail taken with Open All) share one dot.
+-- ns.CreatePriceChart(parent, onClose): one item's price of one per trade (sales
+-- after the auction house's cut), plus Auctionator's latest price after the cut.
+-- Trades of the same kind and price that follow within a minute (like mail taken
+-- with Open All) share one dot.
 -- chart:SetItem({ name, link, itemID, points = { time, each, kind, quantity } oldest first })
 
 local DOT_SIZE = 8
@@ -27,6 +28,7 @@ local MAX_TIME_LABELS = 6
 local DAY_STEPS = { 1, 2, 7, 14, 30, 61, 91, 182, 365 }
 local LONG_SPAN = 180 * SECONDS_PER_DAY -- longer spans are labeled by month and year
 local GROUP_SECONDS = 60 -- price chart: same-price trades this close share a dot
+local AUCTION_CUT = 0.05 -- faction auction houses keep 5% of a sale
 
 -- Round values from at or below low to at or above high, and the step between them.
 -- The axis spans at least a fifth of high, so tiny changes don't fill the plot.
@@ -324,7 +326,7 @@ function ns.CreatePriceChart(parent, onClose)
 	chart.Close:SetPoint("TOPRIGHT", -2, -2)
 	chart.Close:SetScript("OnClick", onClose)
 
-	-- Shows or hides the dashed line, e.g. "Auctionator 1g 20s, last scanned Today".
+	-- Shows or hides the dashed line, e.g. "Auctionator 20s (19s after the cut), last scanned Today".
 	-- GoldBooksDB.ledger.hideAuctionator: true while unchecked.
 	chart.Auctionator = CreateFrame("CheckButton", nil, chart, "UICheckButtonTemplate")
 	chart.Auctionator:SetSize(24, 24)
@@ -385,10 +387,12 @@ function ns.CreatePriceChart(parent, onClose)
 		end
 
 		local price, age = GetAuctionatorPrice(item.itemID)
+		local afterCut = price and Round(price * (1 - AUCTION_CUT))
 		local shown = price and not GoldBooksDB.ledger.hideAuctionator
 		chart.Auctionator:SetShown(price ~= nil)
 		if price then
 			local text = GRAY_FONT_COLOR:WrapTextInColorCode("Auctionator") .. " " .. ns.FormatMoney(price)
+				.. " (" .. ns.FormatMoney(afterCut) .. " after the cut)"
 			if age then
 				text = text .. ", last scanned " .. FormatScanDay(age)
 			end
@@ -396,7 +400,7 @@ function ns.CreatePriceChart(parent, onClose)
 			chart.Auctionator:SetChecked(shown)
 			chart.Auctionator:SetHitRectInsets(0, -chart.Auctionator.Text:GetStringWidth(), 0, 0)
 		end
-		chart.Lines:SetPoints(points, shown and { value = price, color = GRAY_FONT_COLOR } or nil)
+		chart.Lines:SetPoints(points, shown and { value = afterCut, color = GRAY_FONT_COLOR } or nil)
 	end
 
 	return chart
