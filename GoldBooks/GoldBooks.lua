@@ -329,9 +329,14 @@ function ns.FormatMoney(copper)
 	return GetMoneyString(copper, true, false) -- separate thousands, don't check the gold threshold
 end
 
--- A day in full, e.g. "Wednesday, December 2, 2026".
+-- A day, e.g. "Dec 2".
+function ns.FormatDay(timestamp)
+	return date("%b ", timestamp) .. tonumber(date("%d", timestamp))
+end
+
+-- A day with its year, e.g. "Dec 2, 2026".
 function ns.FormatDate(timestamp)
-	return date("%A, %B ", timestamp) .. tonumber(date("%d", timestamp)) .. date(", %Y", timestamp)
+	return ns.FormatDay(timestamp) .. date(", %Y", timestamp)
 end
 
 -- Gains green with +, losses red with -.
