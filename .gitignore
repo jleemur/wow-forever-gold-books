@@ -1,0 +1,9 @@
+# Reference sources (Blizzard UI source, API resources): cloned separately, not part of the addon.
+.reference/
+
+# OS and editor clutter
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
