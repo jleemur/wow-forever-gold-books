@@ -13,7 +13,10 @@ local addonName, ns = ...
 --   deposit    sales only: the deposit returned (nil for untracked older sales)
 --   cut        old sales only, unused
 -- GoldBooksDB.itemLinks[item name] = link, for items you've listed
--- GoldBooksDB.deposits[character key][day start] = copper paid in deposits
+-- GoldBooksDB.deposits[character key], oldest first: deposits not (yet) returned
+--   day        day start it was listed
+--   item       item name (nil for older deposits, which any sale can return)
+--   amount     copper
 
 -- Gold made or spent. A returned deposit isn't earnings, so it's left out.
 function ns.GetTradeAmount(transaction)
@@ -78,32 +81,64 @@ end)
 -- Sale mail only names the item, so remember the link of everything listed.
 -- Deposits are worked out like Blizzard's sell frame.
 
-local pendingDeposit
+local pendingListing -- { item, amount } until the auction is created
 
-local function OnPost(item)
+local function OnPost(item, deposit)
 	local itemName, itemLink = C_Item.GetItemName(item), C_Item.GetItemLink(item)
 	if itemName and itemLink then
 		GoldBooksDB.itemLinks[itemName] = itemLink
 	end
+	pendingListing = deposit and deposit > 0 and { item = itemName, amount = deposit } or nil
 end
 
 hooksecurefunc(C_AuctionHouse, "PostItem", function(item, duration, quantity)
-	OnPost(item)
-	pendingDeposit = C_AuctionHouse.CalculateItemDeposit(item, duration, quantity)
+	OnPost(item, C_AuctionHouse.CalculateItemDeposit(item, duration, quantity))
 end)
 hooksecurefunc(C_AuctionHouse, "PostCommodity", function(item, duration, quantity)
-	OnPost(item)
-	pendingDeposit = C_AuctionHouse.CalculateCommodityDeposit(C_Item.GetItemID(item), duration, quantity)
+	OnPost(item, C_AuctionHouse.CalculateCommodityDeposit(C_Item.GetItemID(item), duration, quantity))
 end)
 
--- These characters' deposits paid since `since`: per day start, and in total.
-function ns.GetDepositsPaid(keys, since)
+-- The newest deposit for this item (older ones more likely expired), else the
+-- newest saved without one.
+local function FindDeposit(deposits, itemName)
+	for index = #deposits, 1, -1 do
+		if deposits[index].item == itemName then
+			return index
+		end
+	end
+	for index = #deposits, 1, -1 do
+		if not deposits[index].item then
+			return index
+		end
+	end
+end
+
+-- Takes a sale's returned deposit (if any) off the listings it came from.
+function ns.ReturnDeposit(key, itemName, amount)
+	local deposits = GoldBooksDB.deposits[key] or {}
+	amount = amount or 0
+	while amount > 0 do
+		local index = FindDeposit(deposits, itemName)
+		if not index then
+			return -- paid before deposits were recorded
+		end
+		local deposit = deposits[index]
+		local returned = math.min(amount, deposit.amount)
+		deposit.amount, amount = deposit.amount - returned, amount - returned
+		if deposit.amount == 0 then
+			table.remove(deposits, index)
+		end
+	end
+end
+
+-- These characters' deposits lost (or still out) on listings since `since`: per day start, and in total.
+function ns.GetDepositsLost(keys, since)
 	local byDay, total = {}, 0
 	for _, key in ipairs(keys) do
-		for day, paid in pairs(GoldBooksDB.deposits[key] or {}) do
-			if day >= since then
-				byDay[day] = (byDay[day] or 0) + paid
-				total = total + paid
+		for _, deposit in ipairs(GoldBooksDB.deposits[key] or {}) do
+			if deposit.day >= since then
+				byDay[deposit.day] = (byDay[deposit.day] or 0) + deposit.amount
+				total = total + deposit.amount
 			end
 		end
 	end
@@ -120,7 +155,7 @@ end
 -- A sale is recorded when its mail's gold is taken (MAIL_SUCCESS). Until the inbox
 -- updates, Open All can take the same mail again, so the last one is remembered.
 
-local pendingMail -- { identity, sale } while a take is in flight
+local pendingMail -- { identity, sale, itemName } while a take is in flight
 local takenMail -- identity of the last mail taken
 
 local function GetMailIdentity(index)
@@ -149,7 +184,7 @@ local function OnTakeMailMoney(index)
 			deposit = deposit,
 		}
 	end
-	pendingMail = { identity = identity, sale = sale }
+	pendingMail = { identity = identity, sale = sale, itemName = itemName }
 end
 
 hooksecurefunc("TakeInboxMoney", OnTakeMailMoney)
@@ -173,8 +208,10 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if event == "MAIL_SUCCESS" then
 		if pendingMail then
 			takenMail = pendingMail.identity
-			if pendingMail.sale then
-				Record(pendingMail.sale)
+			local sale = pendingMail.sale
+			if sale then
+				ns.ReturnDeposit(ns.GetCurrentCharacterKey(), pendingMail.itemName, sale.deposit)
+				Record(sale)
 			end
 			pendingMail = nil
 		end
@@ -184,13 +221,22 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		pendingMail, takenMail = nil, nil
 	elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
 		-- Posting several of an item makes several auctions; the deposit covers all.
-		if pendingDeposit and pendingDeposit > 0 then
-			local days = GetOrCreateTableEntry(GoldBooksDB.deposits, ns.GetCurrentCharacterKey())
+		if pendingListing then
+			-- One entry per item per day, so reposts don't pile up.
+			local deposits = GetOrCreateTableEntry(GoldBooksDB.deposits, ns.GetCurrentCharacterKey())
 			local day = ns.GetDayStart(GetServerTime())
-			days[day] = (days[day] or 0) + pendingDeposit
+			local same = FindValueInTableIf(deposits, function(deposit)
+				return deposit.day == day and deposit.item == pendingListing.item
+			end)
+			if same then
+				same.amount = same.amount + pendingListing.amount
+			else
+				pendingListing.day = day
+				table.insert(deposits, pendingListing)
+			end
 			EventRegistry:TriggerEvent("GoldBooks.MoneyChanged") -- only the Tracker shows deposits
 		end
-		pendingDeposit = nil
+		pendingListing = nil
 	elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
 		local auctionID = ...
 		local purchase = pendingAuctions[auctionID]
@@ -200,7 +246,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		end
 	elseif event == "AUCTION_HOUSE_CLOSED" then
 		wipe(pendingAuctions)
-		pendingCommodity, commodityTotalPrice, pendingDeposit = nil, nil, nil
+		pendingCommodity, commodityTotalPrice, pendingListing = nil, nil, nil
 	elseif event == "COMMODITY_PRICE_UPDATED" then
 		local _, totalPrice = ...
 		commodityTotalPrice = totalPrice

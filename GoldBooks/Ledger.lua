@@ -457,13 +457,6 @@ summary.Sold = AddSummaryLine("Sold", 152)
 summary.Deposits = AddSummaryLine("Deposits", 172)
 summary.Net = AddSummaryLine("Net", 192)
 
-summary.Deposits.tooltipTitle = "Deposits"
-summary.Deposits.tooltipText = "Deposits paid to list auctions, minus the ones you got back when they sold. "
-	.. "The rest was lost to auctions that expired or were cancelled."
-summary.Deposits:EnableMouseMotion(true)
-summary.Deposits:SetScript("OnEnter", ns.ShowTooltip)
-summary.Deposits:SetScript("OnLeave", GameTooltip_Hide)
-
 -- Chart ----------------------------------------------------------------------------
 
 local chartBox = CreateFrame("Frame", nil, trackerView, "InsetFrameTemplate")
@@ -581,22 +574,20 @@ local function RefreshTracker()
 	local trades = GetTrades(since, function(transaction)
 		return wanted[transaction.character]
 	end)
-	-- Gold in and out per day, deposits included. Trades are newest first.
-	local auctionsByDay, returned, day, nextDay = {}, 0, nil, nil
+	-- Gold made and spent per day, with deposits lost on the day they were paid.
+	-- Trades are newest first.
+	local auctionsByDay, day, nextDay = {}, nil, nil
 	for _, transaction in ipairs(trades) do
 		if not day or transaction.time < day or transaction.time >= nextDay then
 			day = ns.GetDayStart(transaction.time)
 			nextDay = ns.GetDayStart(day, 1)
 		end
-		local price = transaction.price
-		auctionsByDay[day] = (auctionsByDay[day] or 0) + (transaction.kind == "sell" and price or -price)
-		returned = returned + (transaction.deposit or 0)
+		auctionsByDay[day] = (auctionsByDay[day] or 0) + GetChange(transaction)
 	end
-	local paidByDay, paid = ns.GetDepositsPaid(keys, since)
-	for paidDay, amount in pairs(paidByDay) do
-		auctionsByDay[paidDay] = (auctionsByDay[paidDay] or 0) - amount
+	local lostByDay, lost = ns.GetDepositsLost(keys, since)
+	for lostDay, amount in pairs(lostByDay) do
+		auctionsByDay[lostDay] = (auctionsByDay[lostDay] or 0) - amount
 	end
-	local deposits = returned - paid
 
 	local points = ns.GetGoldHistory(keys, since)
 	for index, point in ipairs(points) do
@@ -613,8 +604,8 @@ local function RefreshTracker()
 	local bought, _, sold = SumTrades(trades)
 	summary.Bought.Amount:SetText(FormatChange(-bought))
 	summary.Sold.Amount:SetText(FormatChange(sold))
-	summary.Deposits.Amount:SetText(FormatChange(deposits))
-	summary.Net.Amount:SetText(FormatChange(sold - bought + deposits))
+	summary.Deposits.Amount:SetText(FormatChange(-lost))
+	summary.Net.Amount:SetText(FormatChange(sold - bought - lost))
 end
 
 -- Tabs ===============================================================================
