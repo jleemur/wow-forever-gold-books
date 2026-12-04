@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 -- Hovering your bags' gold lists this ruleset and faction's characters and their
--- total. Off unless GoldBooksDB.bagTooltip is set.
+-- total. On unless GoldBooksDB.bagTooltip is false.
 
 local function AddGoldLines(tooltip)
 	local label = ns.GetCurrentGroupLabel()

@@ -15,7 +15,7 @@ bagTooltipCheckbox:SetPoint("TOPLEFT", title, "BOTTOMLEFT", -4, -8)
 bagTooltipCheckbox.Text:SetFontObject("GameFontHighlight")
 bagTooltipCheckbox.Text:SetText("Show all characters' gold on bag hover")
 bagTooltipCheckbox:SetScript("OnClick", function(self)
-	GoldBooksDB.bagTooltip = self:GetChecked() or nil
+	GoldBooksDB.bagTooltip = self:GetChecked()
 end)
 
 -- A titled slider over whole steps, 1 to steps + 1 (or 0 to steps with fromZero).
@@ -196,7 +196,7 @@ local function Refresh()
 	soldSlider:SetValue(GoldBooksDB.itemTooltipSold)
 	limitSlider:SetValue(GetLimitStep())
 	UpdateLimitStatus()
-	bagTooltipCheckbox:SetChecked(GoldBooksDB.bagTooltip == true)
+	bagTooltipCheckbox:SetChecked(GoldBooksDB.bagTooltip)
 	list:SetEntries(BuildCharacterEntries(), "No characters tracked yet.")
 end
 panel:SetScript("OnShow", Refresh)

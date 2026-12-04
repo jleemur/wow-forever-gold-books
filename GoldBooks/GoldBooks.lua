@@ -4,7 +4,7 @@ local addonName, ns = ...
 --   characters[guid]   { name, class, race, level, faction, ruleset, money }
 --                      money is nil once deleted; kept while it has auctions
 --   maxTransactions    auctions to keep, or false for all
---   bagTooltip         all characters' gold on bag hover (nil = off)
+--   bagTooltip         all characters' gold on bag hover (false = off)
 --   itemTooltipBought, itemTooltipSold   recent trades on item tooltips (0 = off)
 --   transactions, itemLinks, deposits: Transactions.lua. history: GoldHistory.lua.
 -- Events: "GoldBooks.DataChanged" (characters or auctions changed) and
@@ -180,7 +180,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 18
+local DATA_VERSION = 19
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -353,6 +353,13 @@ local function MigrateSavedData()
 				slots[ns.GetSlotStart(math.min(ns.GetDayStart(day, 1) - 1, now))] = money
 			end
 			GoldBooksDB.history[key] = slots
+		end
+	end
+
+	if version < 19 then
+		-- Gold on bag hover was off unless set (nil). Now it's on unless turned off (false).
+		if GoldBooksDB.bagTooltip == nil then
+			GoldBooksDB.bagTooltip = true
 		end
 	end
 
