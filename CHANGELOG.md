@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 (2026-12-04)
+
+### New
+- Net Worth shows gold through the day
+
 ## 1.1.2 (2026-12-04)
 
 ### Fixes
