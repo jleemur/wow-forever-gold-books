@@ -23,4 +23,4 @@ WoW Forever addon (Mainline UI, interface 16001): a net worth tracker plus an au
 
 Automatic: each push to `main` runs `.github/workflows/release.yml`, which runs `.github/release.sh`. When the commits since the last `v*` tag call for a release, it bumps `## Version` in `GoldBooks.toc`, adds the notes to `CHANGELOG.md`, commits and tags, makes a GitHub release with the zip, and uploads to CurseForge. Don't bump the version or edit `CHANGELOG.md` by hand. `DRY_RUN=1 bash .github/release.sh` previews the next release.
 
-CurseForge needs the `CURSEFORGE_TOKEN` secret and the `CURSEFORGE_PROJECT_ID` and `CURSEFORGE_GAME_VERSIONS` (comma-separated game version IDs) variables in the repo's Actions settings. Without them the upload is skipped with a warning.
+CurseForge needs the `CURSEFORGE_TOKEN` secret and the `CURSEFORGE_PROJECT_ID` and `CURSEFORGE_GAME_VERSION` (the game version's name on CurseForge, e.g. `1.60.1`) variables in the repo's Actions settings. When WoW Forever updates, change `CURSEFORGE_GAME_VERSION` (and `## Interface` in the toc). Without them the upload is skipped with a warning.

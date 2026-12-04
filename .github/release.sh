@@ -5,8 +5,8 @@
 #
 # Then: bumps GoldBooks.toc, adds the notes to CHANGELOG.md, commits and tags,
 # zips GoldBooks/, makes a GitHub release, and uploads to CurseForge when
-# CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSIONS (IDs,
-# comma-separated) are set.
+# CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSION (its name on
+# CurseForge, e.g. 1.60.1) are set.
 #
 # DRY_RUN=1 only prints the next version and its notes.
 set -euo pipefail
@@ -82,20 +82,26 @@ git archive --format=zip --output="$zip" HEAD GoldBooks
 
 gh release create "v$version" "$zip" --title "$version" --notes "$notes"
 
-if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} || -z ${CURSEFORGE_GAME_VERSIONS:-} ]]; then
+if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} || -z ${CURSEFORGE_GAME_VERSION:-} ]]; then
 	echo "::warning::CurseForge settings missing, so $version wasn't uploaded there."
 	exit 0
 fi
-metadata=$(jq -n --arg notes "$notes" --arg version "$version" --arg versions "$CURSEFORGE_GAME_VERSIONS" '{
+curseforge() {
+	curl --fail-with-body --silent --show-error --header "X-Api-Token: $CURSEFORGE_TOKEN" "$@"
+}
+game_versions=$(curseforge https://wow.curseforge.com/api/game/versions |
+	jq --arg name "$CURSEFORGE_GAME_VERSION" '[.[] | select(.name == $name) | .id]')
+if [[ $(jq length <<< "$game_versions") != 1 ]]; then
+	echo "::error::CurseForge has no single game version named $CURSEFORGE_GAME_VERSION."
+	exit 1
+fi
+metadata=$(jq -n --arg notes "$notes" --arg version "$version" --argjson gameVersions "$game_versions" '{
 	changelog: $notes,
 	changelogType: "markdown",
 	displayName: $version,
-	gameVersions: ($versions | gsub("\\s"; "") | split(",") | map(tonumber)),
+	gameVersions: $gameVersions,
 	releaseType: "release"
 }')
-curl --fail-with-body --silent --show-error \
-	--header "X-Api-Token: $CURSEFORGE_TOKEN" \
-	--form-string "metadata=$metadata" \
-	--form "file=@$zip" \
+curseforge --form-string "metadata=$metadata" --form "file=@$zip" \
 	"https://wow.curseforge.com/api/projects/$CURSEFORGE_PROJECT_ID/upload-file"
 echo
