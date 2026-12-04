@@ -483,7 +483,7 @@ chartBox:SetPoint("BOTTOMRIGHT", summary, "BOTTOMLEFT", -BOX_GAP, 0)
 local trackerChart = ns.CreateLineChart(chartBox, {
 	FormatValue = ns.FormatMoney,
 	AddTooltipLines = function(tooltip, point)
-		GameTooltip_SetTitle(tooltip, ns.FormatDate(point.time))
+		GameTooltip_SetTitle(tooltip, ns.FormatDate(point.time) .. " " .. ns.FormatTime(point.time))
 		GameTooltip_AddBlankLineToTooltip(tooltip)
 		GameTooltip_AddHighlightLine(tooltip, ns.FormatMoney(point.value))
 	end,
@@ -520,7 +520,7 @@ local function RefreshTracker(characters, since)
 	local points = ns.GetGoldHistory(keys, since)
 	for index, point in ipairs(points) do
 		point.series, point.color = "gold", NORMAL_FONT_COLOR
-		point.marked = index == 1 or point.value ~= points[index - 1].value -- no dot on days without a change
+		point.marked = index == 1 or point.value ~= points[index - 1].value -- no dot where nothing changed
 	end
 	trackerChart:SetPoints(points)
 	chartBox.Empty:SetShown(#points == 0)

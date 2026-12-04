@@ -3,7 +3,7 @@ local addonName, ns = ...
 -- The ledger's charts.
 --
 -- ns.CreateLineChart(parent, options): points fill the plot, with round values up
--- the side and days along the bottom; hovering shows the nearest point's tooltip.
+-- the side and times along the bottom; hovering shows the nearest point's tooltip.
 -- A line's points in the same stretch of time share one: stretches are MIN_STRETCH
 -- long, or longer when there are more than MAX_POINTS points in all, so no line has more.
 --   options.FormatValue(value), options.AddTooltipLines(tooltip, point)
@@ -30,9 +30,12 @@ local LABEL_GAP = 6
 -- At most this many gaps between value labels, each a 1, 2 or 5 step (times a power of ten).
 local MAX_VALUE_GAPS = 5
 local VALUE_STEPS = { 1, 2, 5, 10 }
--- At most this many day labels, using the shortest step that fits.
+-- At most this many time labels, using the shortest step (in hours) that fits.
 local MAX_TIME_LABELS = 6
-local DAY_STEPS = { 1, 2, 7, 14, 30, 61, 91, 182, 365 }
+local HOUR_STEPS = { 1, 2, 3, 6, 12 }
+for _, days in ipairs({ 1, 2, 7, 14, 30, 61, 91, 182, 365 }) do
+	HOUR_STEPS[#HOUR_STEPS + 1] = days * 24
+end
 local LONG_SPAN = 180 * SECONDS_PER_DAY -- longer spans are labeled by month and year
 -- How the Auctionator line is drawn: its price, or what selling at it brings in
 -- after a faction (5%) or neutral (15%) auction house's cut.
@@ -63,24 +66,24 @@ local function GetValueAxis(low, high)
 	return first, last, step
 end
 
--- Midnights to label between firstTime and lastTime.
+-- Times to label between firstTime and lastTime, counted from its first midnight.
 local function GetTimeLabels(firstTime, lastTime)
 	local step
-	for _, days in ipairs(DAY_STEPS) do
-		step = days
-		if (lastTime - firstTime) / (days * SECONDS_PER_DAY) <= MAX_TIME_LABELS then
+	for _, hours in ipairs(HOUR_STEPS) do
+		step = hours
+		if (lastTime - firstTime) / (hours * SECONDS_PER_HOUR) <= MAX_TIME_LABELS then
 			break
 		end
 	end
 	local labelTimes = {}
-	local days = 0
+	local hours = 0
 	local labelTime = ns.GetDayStart(firstTime)
 	while labelTime <= lastTime do
 		if labelTime >= firstTime then
 			labelTimes[#labelTimes + 1] = labelTime
 		end
-		days = days + step
-		labelTime = ns.GetDayStart(firstTime, days)
+		hours = hours + step
+		labelTime = ns.GetDayStart(firstTime, 0, hours)
 	end
 	return labelTimes
 end
@@ -228,16 +231,22 @@ function ns.CreateLineChart(parent, options)
 			end
 		end
 
-		-- Days below.
+		-- Times below: hours on short spans (the day first and at midnight), days, or months.
 		local longSpan = lastTime - firstTime > LONG_SPAN
 		local labelTimes = GetTimeLabels(firstTime, lastTime)
 		if #labelTimes == 0 then
 			labelTimes[1] = firstTime
 		end
-		for _, labelTime in ipairs(labelTimes) do
+		for index, labelTime in ipairs(labelTimes) do
 			local label = timeLabels:Acquire()
 			label:SetPoint("TOP", plot, "BOTTOMLEFT", GetX(labelTime), -4)
-			label:SetText(longSpan and date("%b %Y", labelTime) or ns.FormatDay(labelTime))
+			if longSpan then
+				label:SetText(date("%b %Y", labelTime))
+			elseif index > 1 and labelTime ~= ns.GetDayStart(labelTime) then
+				label:SetText(ns.FormatTime(labelTime))
+			else
+				label:SetText(ns.FormatDay(labelTime))
+			end
 			label:Show()
 		end
 
@@ -406,14 +415,14 @@ function ns.CreatePriceChart(parent, onClose)
 		FormatValue = function(value)
 			return ns.FormatMoney(Round(value))
 		end,
-		-- e.g. "Sold Dec 2, 2026 at 14:05" (or "... at 14:05 - 18:30", or "Sold Nov 3 - Nov 8, 2026"),
+		-- e.g. "Sold Dec 2, 2026 at 2:05 PM" (or "... at 2:05 PM - 6:30 PM",or "Sold Nov 3 - Nov 8, 2026"),
 		-- "18c each x 10" (or "Average 18c each x 10"), "Total: 1s 80c"
 		AddTooltipLines = function(tooltip, point)
-			local when = ns.FormatDate(point.time) .. date(" at %H:%M", point.time)
+			local when = ns.FormatDate(point.time) .. " at " .. ns.FormatTime(point.time)
 			if ns.GetDayStart(point.time) ~= ns.GetDayStart(point.lastTime) then
 				when = ns.FormatDay(point.time) .. " - " .. ns.FormatDate(point.lastTime)
-			elseif date("%H:%M", point.time) ~= date("%H:%M", point.lastTime) then
-				when = when .. date(" - %H:%M", point.lastTime)
+			elseif ns.FormatTime(point.time) ~= ns.FormatTime(point.lastTime) then
+				when = when .. " - " .. ns.FormatTime(point.lastTime)
 			end
 			GameTooltip_SetTitle(tooltip, ns.KIND_LABELS[point.series] .. " " .. when, point.color)
 			if point.quantity > 1 then

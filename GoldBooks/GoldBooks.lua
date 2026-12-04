@@ -180,7 +180,7 @@ end
 -- Saved data versions -----------------------------------------------------------
 -- Add a step whenever the saved data's shape changes.
 
-local DATA_VERSION = 17
+local DATA_VERSION = 18
 local DEFAULT_MAX_TRANSACTIONS = 10000
 
 local function MigrateSavedData()
@@ -343,6 +343,19 @@ local function MigrateSavedData()
 		ledger.auctionsCharacter, ledger.trackerCharacter, ledger.trackerPeriod = nil, nil, nil
 	end
 
+	if version < 18 then
+		-- Up to 1.1.2 gold was kept per day, at its start. Move each day's closing
+		-- balance to its last 15-minute slot (today's: the current one).
+		local now = GetServerTime()
+		for key, days in pairs(GoldBooksDB.history) do
+			local slots = {}
+			for day, money in pairs(days) do
+				slots[ns.GetSlotStart(math.min(ns.GetDayStart(day, 1) - 1, now))] = money
+			end
+			GoldBooksDB.history[key] = slots
+		end
+	end
+
 	GoldBooksDB.version = DATA_VERSION
 end
 
@@ -369,6 +382,11 @@ end
 -- A day with its year, e.g. "Dec 2, 2026".
 function ns.FormatDate(timestamp)
 	return ns.FormatDay(timestamp) .. date(", %Y", timestamp)
+end
+
+-- A time of day as the game clock shows it, e.g. "6:15 PM" or "18:15".
+function ns.FormatTime(timestamp)
+	return GameTime_GetFormattedTime(tonumber(date("%H", timestamp)), tonumber(date("%M", timestamp)), true)
 end
 
 -- Gains green with +, losses red with -.
@@ -462,6 +480,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		MigrateSavedData()
 	elseif event == "PLAYER_LOGIN" then
 		RecordCurrentCharacter()
+		ns.FoldOldDays()
 		ns.RecordMoney()
 		ns.RecordEachMidnight()
 		ns.TrimTransactions()
