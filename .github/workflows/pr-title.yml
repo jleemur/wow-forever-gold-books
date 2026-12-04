@@ -1,0 +1,18 @@
+# Squash merges make the PR title the commit that release.sh reads, so check its form.
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ ! $TITLE =~ ^(feat|fix|perf|docs|chore|ci|refactor|test|style|build)(\([^\)]*\))?!?:\ .+ ]]; then
+            echo "::error::Start the title with a type, like \"feat: ...\" or \"fix: ...\" (see CLAUDE.md)."
+            exit 1
+          fi

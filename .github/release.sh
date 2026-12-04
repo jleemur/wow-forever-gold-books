@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Releases main when its commits since the last tag call for it (Conventional Commits):
+# "feat" bumps the minor version, "fix" and "perf" the patch, and "!" or
+# "BREAKING CHANGE" the major. Other types (docs, chore, ci, ...) don't release.
+#
+# Then: bumps GoldBooks.toc, adds the notes to CHANGELOG.md, commits and tags,
+# zips GoldBooks/, makes a GitHub release, and uploads to CurseForge when
+# CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSIONS (IDs,
+# comma-separated) are set.
+#
+# DRY_RUN=1 only prints the next version and its notes.
+set -euo pipefail
+
+TOC=GoldBooks/GoldBooks.toc
+
+last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+if [[ -z $last ]]; then
+	echo "No v* tag to count from: tag the current release first." >&2
+	exit 1
+fi
+
+breaking= features=() fixes=() changes=()
+while IFS= read -r -d '' message; do
+	subject=${message%%$'\n'*}
+	[[ $subject =~ ^([a-z]+)(\([^\)]*\))?(!)?:\ *(.+)$ ]] || continue
+	type=${BASH_REMATCH[1]} text=${BASH_REMATCH[4]}
+	text=${text% (#[0-9]*)} # squash merges end with the PR number
+	text=${text^}
+	this_breaking=
+	[[ -n ${BASH_REMATCH[3]} || $message == *"BREAKING CHANGE"* ]] && this_breaking=1 breaking=1
+	case $type in
+		feat) features+=("$text") ;;
+		fix | perf) fixes+=("$text") ;;
+		*) [[ -z $this_breaking ]] || changes+=("$text") ;; # other types only when breaking
+	esac
+done < <(git log -z --format=%B "$last..HEAD")
+
+IFS=. read -r major minor patch <<< "${last#v}"
+if [[ -n $breaking ]]; then
+	version=$((major + 1)).0.0
+elif ((${#features[@]})); then
+	version=$major.$((minor + 1)).0
+elif ((${#fixes[@]})); then
+	version=$major.$minor.$((patch + 1))
+else
+	echo "Nothing to release since $last."
+	exit 0
+fi
+
+# A "### title" and its list, then a blank line, when there are items.
+section() {
+	(($# > 1)) || return 0
+	echo "### $1"
+	printf -- '- %s\n' "${@:2}"
+	echo
+}
+notes=$(section New "${features[@]}"; section Changes "${changes[@]}"; section Fixes "${fixes[@]}")
+
+echo "Releasing $version (from $last):"
+echo "$notes"
+[[ -z ${DRY_RUN:-} ]] || exit 0
+
+sed -i "s/^## Version: .*/## Version: $version/" "$TOC"
+{
+	head -n 1 CHANGELOG.md
+	echo
+	echo "## $version ($(date -u +%Y-%m-%d))"
+	echo
+	echo "$notes"
+	tail -n +2 CHANGELOG.md
+} > CHANGELOG.md.new
+mv CHANGELOG.md.new CHANGELOG.md
+git add "$TOC" CHANGELOG.md
+git commit -m "chore: release $version [skip ci]"
+git tag "v$version"
+git push --atomic origin HEAD "v$version" # no tag if main moved on meanwhile
+
+# The zip holds GoldBooks/ itself, as tracked in git.
+mkdir -p dist
+zip=dist/GoldBooks-$version.zip
+git archive --format=zip --output="$zip" HEAD GoldBooks
+
+gh release create "v$version" "$zip" --title "$version" --notes "$notes"
+
+if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} || -z ${CURSEFORGE_GAME_VERSIONS:-} ]]; then
+	echo "::warning::CurseForge settings missing, so $version wasn't uploaded there."
+	exit 0
+fi
+metadata=$(jq -n --arg notes "$notes" --arg version "$version" --arg versions "$CURSEFORGE_GAME_VERSIONS" '{
+	changelog: $notes,
+	changelogType: "markdown",
+	displayName: $version,
+	gameVersions: ($versions | gsub("\\s"; "") | split(",") | map(tonumber)),
+	releaseType: "release"
+}')
+curl --fail-with-body --silent --show-error \
+	--header "X-Api-Token: $CURSEFORGE_TOKEN" \
+	--form-string "metadata=$metadata" \
+	--form "file=@$zip" \
+	"https://wow.curseforge.com/api/projects/$CURSEFORGE_PROJECT_ID/upload-file"
+echo
