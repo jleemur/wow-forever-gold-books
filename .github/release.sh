@@ -5,8 +5,8 @@
 #
 # Then: bumps GoldBooks.toc, adds the notes to CHANGELOG.md, commits and tags,
 # zips GoldBooks/, makes a GitHub release, and uploads to CurseForge when
-# CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSION (its name on
-# CurseForge, e.g. 1.60.1) are set.
+# CURSEFORGE_TOKEN and CURSEFORGE_PROJECT_ID are set, tagged with the game version
+# the toc's Interface names.
 #
 # DRY_RUN=1 only prints the next version and its notes.
 set -euo pipefail
@@ -57,7 +57,11 @@ section() {
 }
 notes=$(section Added "${features[@]}"; section Changed "${changes[@]}"; section Fixed "${fixes[@]}")
 
-echo "Releasing $version (from $last):"
+# The game version the toc's Interface names, e.g. 16001 is 1.60.1.
+interface=$(sed -n 's/^## Interface: *\([0-9][0-9]*\).*/\1/p' "$TOC")
+game_version=$((interface / 10000)).$((interface / 100 % 100)).$((interface % 100))
+
+echo "Releasing $version for game version $game_version (from $last):"
 echo "$notes"
 [[ -z ${DRY_RUN:-} ]] || exit 0
 
@@ -80,7 +84,7 @@ git archive --format=zip --output="$zip" HEAD GoldBooks
 
 gh release create "v$version" "$zip" --title "$version" --notes "$notes"
 
-if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} || -z ${CURSEFORGE_GAME_VERSION:-} ]]; then
+if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} ]]; then
 	echo "::warning::CurseForge settings missing, so $version wasn't uploaded there."
 	exit 0
 fi
@@ -88,9 +92,9 @@ curseforge() {
 	curl --fail-with-body --silent --show-error --header "X-Api-Token: $CURSEFORGE_TOKEN" "$@"
 }
 game_versions=$(curseforge https://wow.curseforge.com/api/game/versions |
-	jq --arg name "$CURSEFORGE_GAME_VERSION" '[.[] | select(.name == $name) | .id]')
+	jq --arg name "$game_version" '[.[] | select(.name == $name) | .id]')
 if [[ $(jq length <<< "$game_versions") != 1 ]]; then
-	echo "::error::CurseForge has no single game version named $CURSEFORGE_GAME_VERSION."
+	echo "::error::CurseForge has no single game version named $game_version."
 	exit 1
 fi
 metadata=$(jq -n --arg notes "$notes" --arg version "$version" --argjson gameVersions "$game_versions" '{
