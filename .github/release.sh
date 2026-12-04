@@ -5,8 +5,8 @@
 #
 # Then: bumps GoldBooks.toc, adds the notes to CHANGELOG.md, commits and tags,
 # zips GoldBooks/, makes a GitHub release, and uploads to CurseForge when
-# CURSEFORGE_TOKEN, CURSEFORGE_PROJECT_ID and CURSEFORGE_GAME_VERSION (its name on
-# CurseForge, e.g. 1.60.1) are set.
+# CURSEFORGE_TOKEN and CURSEFORGE_PROJECT_ID are set, tagged with the game version
+# the toc's Interface names.
 #
 # DRY_RUN=1 only prints the next version and its notes.
 set -euo pipefail
@@ -23,11 +23,12 @@ breaking= features=() fixes=() changes=()
 while IFS= read -r -d '' message; do
 	subject=${message%%$'\n'*}
 	[[ $subject =~ ^([a-z]+)(\([^\)]*\))?(!)?:\ *(.+)$ ]] || continue
-	type=${BASH_REMATCH[1]} text=${BASH_REMATCH[4]}
+	type=${BASH_REMATCH[1]} bang=${BASH_REMATCH[3]} text=${BASH_REMATCH[4]}
 	text=${text% (#[0-9]*)} # squash merges end with the PR number
 	text=${text^}
+	[[ $text == *[.!?] ]] || text+=. # full sentences
 	this_breaking=
-	[[ -n ${BASH_REMATCH[3]} || $message == *"BREAKING CHANGE"* ]] && this_breaking=1 breaking=1
+	[[ -n $bang || $message == *"BREAKING CHANGE"* ]] && this_breaking=1 breaking=1
 	case $type in
 		feat) features+=("$text") ;;
 		fix | perf) fixes+=("$text") ;;
@@ -47,28 +48,29 @@ else
 	exit 0
 fi
 
-# A "### title" and its list, then a blank line, when there are items.
+# Keep a Changelog sections: a "### title" and its list, then a blank line, when there are items.
 section() {
 	(($# > 1)) || return 0
 	echo "### $1"
 	printf -- '- %s\n' "${@:2}"
 	echo
 }
-notes=$(section New "${features[@]}"; section Changes "${changes[@]}"; section Fixes "${fixes[@]}")
+notes=$(section Added "${features[@]}"; section Changed "${changes[@]}"; section Fixed "${fixes[@]}")
 
-echo "Releasing $version (from $last):"
+# The game version the toc's Interface names, e.g. 16001 is 1.60.1.
+interface=$(sed -n 's/^## Interface: *\([0-9][0-9]*\).*/\1/p' "$TOC")
+game_version=$((interface / 10000)).$((interface / 100 % 100)).$((interface % 100))
+
+echo "Releasing $version for game version $game_version (from $last):"
 echo "$notes"
 [[ -z ${DRY_RUN:-} ]] || exit 0
 
 sed -i "s/^## Version: .*/## Version: $version/" "$TOC"
-{
-	head -n 1 CHANGELOG.md
-	echo
-	echo "## $version ($(date -u +%Y-%m-%d))"
-	echo
-	echo "$notes"
-	tail -n +2 CHANGELOG.md
-} > CHANGELOG.md.new
+# The new version goes above the newest one, linked to its changes since the last.
+compare="$(gh repo view --json url --jq .url)/compare/$last...v$version"
+entry=$(printf '## [%s](%s) - %s\n\n%s' "$version" "$compare" "$(date -u +%Y-%m-%d)" "$notes")
+ENTRY=$entry awk '!done && /^## / { print ENVIRON["ENTRY"]; print ""; done = 1 } { print }
+	END { if (!done) print ENVIRON["ENTRY"] }' CHANGELOG.md > CHANGELOG.md.new
 mv CHANGELOG.md.new CHANGELOG.md
 git add "$TOC" CHANGELOG.md
 git commit -m "chore: release $version [skip ci]"
@@ -82,7 +84,7 @@ git archive --format=zip --output="$zip" HEAD GoldBooks
 
 gh release create "v$version" "$zip" --title "$version" --notes "$notes"
 
-if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} || -z ${CURSEFORGE_GAME_VERSION:-} ]]; then
+if [[ -z ${CURSEFORGE_TOKEN:-} || -z ${CURSEFORGE_PROJECT_ID:-} ]]; then
 	echo "::warning::CurseForge settings missing, so $version wasn't uploaded there."
 	exit 0
 fi
@@ -90,9 +92,9 @@ curseforge() {
 	curl --fail-with-body --silent --show-error --header "X-Api-Token: $CURSEFORGE_TOKEN" "$@"
 }
 game_versions=$(curseforge https://wow.curseforge.com/api/game/versions |
-	jq --arg name "$CURSEFORGE_GAME_VERSION" '[.[] | select(.name == $name) | .id]')
+	jq --arg name "$game_version" '[.[] | select(.name == $name) | .id]')
 if [[ $(jq length <<< "$game_versions") != 1 ]]; then
-	echo "::error::CurseForge has no single game version named $CURSEFORGE_GAME_VERSION."
+	echo "::error::CurseForge has no single game version named $game_version."
 	exit 1
 fi
 metadata=$(jq -n --arg notes "$notes" --arg version "$version" --argjson gameVersions "$game_versions" '{

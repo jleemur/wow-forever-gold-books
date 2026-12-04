@@ -1,11 +1,13 @@
 # Changelog
 
-## 1.2.0 (2026-12-04)
+All notable changes to Gold Books. Versions follow [Semantic Versioning](https://semver.org).
 
-### New
-- Net Worth shows gold through the day
+## [1.2.0](https://github.com/jleemur/wow-forever-gold-books/compare/v1.1.2...v1.2.0) - 2026-12-04
 
-## 1.1.2 (2026-12-04)
+### Added
+- Net Worth shows gold through the day.
 
-### Fixes
-- Net Worth draws a line on the day you install, from the gold you had then to what you have now
+## 1.1.2 - 2026-12-04
+
+### Fixed
+- Net Worth draws a line on the day you install, from the gold you had then to what you have now.

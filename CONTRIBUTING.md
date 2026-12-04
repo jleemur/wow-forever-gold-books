@@ -45,5 +45,4 @@ DRY_RUN=1 bash .github/release.sh
 
 ### When WoW Forever updates
 
-1. Update `## Interface` in `GoldBooks/GoldBooks.toc` in a PR, e.g. `fix: Works with WoW Forever 1.61.0`.
-2. Before merging it, change the `CURSEFORGE_GAME_VERSION` variable (Settings → Secrets and variables → Actions → Variables) to the new version's name as it appears on CurseForge.
+Update `## Interface` in `GoldBooks/GoldBooks.toc` in a PR titled like `fix: Works with WoW Forever 1.61.0`. The number spells out the game version: `16001` is 1.60.1 and `16100` is 1.61.0. Merging it releases a patch version, and the CurseForge upload is tagged with the new game version automatically.
