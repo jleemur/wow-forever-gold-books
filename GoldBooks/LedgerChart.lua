@@ -150,7 +150,7 @@ function ns.CreateLineChart(parent, options)
 	core:SetPoint("CENTER", ring)
 	core:Hide()
 
-	local shownPoints, shownReference = {} -- for redrawing on resize
+	local shownPoints, shownReference = {}, nil -- for redrawing on resize
 	local placed = {} -- { x, y, point } for hovering
 	local hovered
 
