@@ -3,7 +3,7 @@
 ## Notes: Tracks your gold across all your characters over time, and what you make and spend on the auction house. Open the ledger with /gb.
 ## Category: Inventory
 ## IconTexture: Interface\AddOns\GoldBooks\Media\Logo
-## Version: 1.2.0
+## Version: 1.2.1
 ## SavedVariables: GoldBooksDB
 
 Libs\LibStub\LibStub.lua
